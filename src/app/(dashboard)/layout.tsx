@@ -1,0 +1,66 @@
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { DashboardShell } from "@/components/layout/DashboardShell";
+import { requireAuth } from "@/lib/auth-helpers";
+import { prisma } from "@/lib/prisma";
+
+async function DashboardAuthShell({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  let user;
+  try {
+    user = await requireAuth();
+  } catch {
+    redirect("/login");
+  }
+
+  const setting = await prisma.companySetting.findUnique({
+    where: { id: "default" },
+    select: { ispName: true },
+  });
+
+  const ispName =
+    setting?.ispName ??
+    process.env.NEXT_PUBLIC_APP_NAME ??
+    "ISP Billing Portal";
+
+  return (
+    <DashboardShell
+      ispName={ispName}
+      user={{ id: user.id, name: user.name, role: user.role }}
+    >
+      {children}
+    </DashboardShell>
+  );
+}
+
+function DashboardShellSkeleton() {
+  return (
+    <div className="min-h-screen bg-slate-50 lg:pl-64">
+      <div className="h-16 border-b border-slate-200 bg-white px-6" />
+      <div className="mx-auto max-w-7xl space-y-6 p-4 md:p-6 lg:p-8">
+        <div className="h-8 w-56 animate-pulse rounded bg-slate-200" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="h-28 animate-pulse rounded-xl bg-white ring-1 ring-slate-200" />
+          <div className="h-28 animate-pulse rounded-xl bg-white ring-1 ring-slate-200" />
+          <div className="h-28 animate-pulse rounded-xl bg-white ring-1 ring-slate-200" />
+          <div className="h-28 animate-pulse rounded-xl bg-white ring-1 ring-slate-200" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <Suspense fallback={<DashboardShellSkeleton />}>
+      <DashboardAuthShell>{children}</DashboardAuthShell>
+    </Suspense>
+  );
+}
