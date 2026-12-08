@@ -230,3 +230,108 @@ export interface PaymentReceiptData {
     status: "UNPAID" | "PARTIAL" | "PAID" | "VOID";
   };
 }
+
+export interface CollectionPaymentItem {
+  id: string;
+  receiptNumber: string;
+  paidAt: string;
+  billNumber: string;
+  subscriberId: string;
+  subscriberName: string;
+  subscriberPhone: string;
+  areaName: string;
+  amount: number;
+  paymentMethod: "CASH" | "BANK_TRANSFER" | "MOBILE_WALLET" | "CHEQUE";
+  referenceNumber: string | null;
+  collectedById: string;
+  collectedByName: string;
+}
+
+export interface CollectionMethodBreakdown {
+  method: "CASH" | "BANK_TRANSFER" | "MOBILE_WALLET" | "CHEQUE";
+  count: number;
+  totalAmount: number;
+}
+
+export interface CollectionCollectorBreakdown {
+  collectorId: string;
+  collectorName: string;
+  isActive: boolean;
+  cashAmount: number;
+  nonCashAmount: number;
+  totalAmount: number;
+  count: number;
+}
+
+export interface CollectionReportResult {
+  startDate: string;
+  endDate: string;
+  totalCollected: number;
+  paymentCount: number;
+  methodBreakdown: CollectionMethodBreakdown[];
+  collectorBreakdown: CollectionCollectorBreakdown[];
+  items: CollectionPaymentItem[];
+  currencySymbol: string;
+}
+
+export interface DefaulterItem {
+  subscriberId: string;
+  fullName: string;
+  phone: string;
+  pppoeUsername: string | null;
+  areaId: string;
+  areaName: string;
+  packageName: string;
+  unpaidBillsCount: number;
+  totalPending: number;
+  oldestDueDate: string;
+}
+
+export interface DefaultersReportResult {
+  totalPendingSum: number;
+  defaultersCount: number;
+  items: DefaulterItem[];
+  currencySymbol: string;
+}
+
+export interface MonthlyAreaBreakdownItem {
+  areaId: string;
+  areaName: string;
+  isActive: boolean;
+  billsCount: number;
+  totalBilled: number;
+  totalCollected: number;
+  totalPending: number;
+  collectionRatePercent: number;
+}
+
+export interface MonthlyBillingSummaryResult {
+  billingMonth: string;
+  billsCount: number;
+  totalBilled: number;
+  totalCollected: number;
+  totalPending: number;
+  collectionRatePercent: number;
+  areaBreakdown: MonthlyAreaBreakdownItem[];
+  currencySymbol: string;
+}
+
+export interface ReportFilterOptions {
+  currencySymbol: string;
+  areas: SelectOptionItem[];
+  collectors: SelectOptionItem[];
+  availableMonths: string[];
+}
+
+export interface AuditLogItem {
+  id: string;
+  createdAt: string;
+  actorId: string;
+  actorName: string;
+  actorRole: Role;
+  actorIsActive: boolean;
+  action: string;
+  entityType: string;
+  entityId: string;
+  metadata: Record<string, unknown> | null;
+}
