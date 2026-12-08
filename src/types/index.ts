@@ -111,3 +111,36 @@ export interface SelectOptionItem {
   subtitle?: string;
   isActive: boolean;
 }
+
+export interface BillListItem {
+  id: string;
+  billNumber: string;
+  subscriberId: string;
+  subscriberName: string;
+  subscriberPhone: string;
+  subscriberPppoe: string | null;
+  areaId: string;
+  areaName: string;
+  billType: "MONTHLY" | "AD_HOC";
+  billingMonth: string | null;
+  description: string;
+  baseAmount: number;
+  extraCharges: number;
+  discount: number;
+  totalAmount: number;
+  paidAmount: number;
+  remainingBalance: number;
+  previousBalance: number;
+  status: "UNPAID" | "PARTIAL" | "PAID" | "VOID";
+  dueDate: string;
+  voidReason: string | null;
+  voidedAt: string | null;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface BulkGenerateBillsResult {
+  billingMonth: string;
+  createdCount: number;
+  skippedCount: number;
+}
