@@ -41,3 +41,73 @@ export interface CompanySettingData {
   currencySymbol: string;
   receiptFooter: string | null;
 }
+
+export interface SubscriberListItem {
+  id: string;
+  fullName: string;
+  phone: string;
+  cnicOrNationalId: string | null;
+  address: string | null;
+  areaId: string;
+  areaName: string;
+  packageId: string;
+  packageName: string;
+  packageSpeedLabel: string;
+  packageMonthlyPrice: number;
+  customPrice: number | null;
+  effectiveMonthlyPrice: number;
+  pppoeUsername: string | null;
+  macAddress: string | null;
+  onuSerial: string | null;
+  staticIp: string | null;
+  status: "ACTIVE" | "SUSPENDED" | "DISCONNECTED";
+  connectionDate: string;
+  notes: string | null;
+  outstandingBalance: number;
+  createdAt: string;
+}
+
+export interface SubscriberBillHistoryItem {
+  id: string;
+  billNumber: string;
+  billType: "MONTHLY" | "AD_HOC";
+  billingMonth: string | null;
+  description: string;
+  totalAmount: number;
+  paidAmount: number;
+  remainingBalance: number;
+  status: "UNPAID" | "PARTIAL" | "PAID" | "VOID";
+  dueDate: string;
+  createdAt: string;
+}
+
+export interface SubscriberPaymentHistoryItem {
+  id: string;
+  receiptNumber: string;
+  billNumber: string;
+  amount: number;
+  paymentMethod: "CASH" | "BANK_TRANSFER" | "MOBILE_WALLET" | "CHEQUE";
+  referenceNumber: string | null;
+  collectedByName: string;
+  isVoided: boolean;
+  paidAt: string;
+}
+
+export interface SubscriberProfileData {
+  subscriber: SubscriberListItem;
+  currencySymbol: string;
+  financialSummary: {
+    totalBilled: number;
+    totalPaid: number;
+    outstandingBalance: number;
+  };
+  bills: SubscriberBillHistoryItem[];
+  payments: SubscriberPaymentHistoryItem[];
+}
+
+export interface SelectOptionItem {
+  id: string;
+  name: string;
+  subtitle?: string;
+  isActive: boolean;
+}

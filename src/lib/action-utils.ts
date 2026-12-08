@@ -38,13 +38,17 @@ export function handleActionError(
 
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") {
-      const target = error.meta?.target;
-      const targetStr = Array.isArray(target)
-        ? target.join(", ")
-        : typeof target === "string"
-          ? target
-          : "";
+      const targetStr = `${JSON.stringify(error.meta ?? {})} ${error.message}`;
 
+      if (targetStr.includes("pppoeUsername")) {
+        return {
+          success: false,
+          error: "A subscriber with this PPPoE username already exists.",
+          fieldErrors: {
+            pppoeUsername: ["This PPPoE username is already assigned."],
+          },
+        };
+      }
       if (targetStr.includes("email")) {
         return {
           success: false,
