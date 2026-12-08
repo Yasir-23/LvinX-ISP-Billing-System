@@ -225,15 +225,29 @@ describe("Phase 6 Subscribers Directory & Profile", () => {
   });
 
   it("returns full subscriber profile with zero balances when no bills exist", async () => {
-    const seededSub = await prisma.subscriber.findUniqueOrThrow({
-      where: { pppoeUsername: "tariq.g11" },
+    const area = await prisma.area.findFirstOrThrow({
+      where: { isActive: true },
+    });
+    const pkg = await prisma.package.findFirstOrThrow({
+      where: { isActive: true },
     });
 
-    const profile = await getSubscriberProfile(seededSub.id);
+    const cleanSub = await prisma.subscriber.create({
+      data: {
+        fullName: "Zero Balance Profile Test",
+        phone: `0377000${Date.now().toString().slice(-4)}`,
+        areaId: area.id,
+        packageId: pkg.id,
+        status: SubscriberStatus.ACTIVE,
+      },
+    });
+    createdSubscriberIds.push(cleanSub.id);
+
+    const profile = await getSubscriberProfile(cleanSub.id);
     expect(profile).not.toBeNull();
     if (!profile) return;
 
-    expect(profile.subscriber.fullName).toBe("Tariq Mahmood");
+    expect(profile.subscriber.fullName).toBe("Zero Balance Profile Test");
     expect(profile.currencySymbol).toBe("PKR");
     expect(profile.financialSummary.totalBilled).toBe(0);
     expect(profile.financialSummary.totalPaid).toBe(0);

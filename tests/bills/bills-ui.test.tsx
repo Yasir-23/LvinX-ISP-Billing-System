@@ -48,6 +48,11 @@ vi.mock("@/actions/bills", () => ({
   voidBill: (...args: unknown[]) => mockVoidBill(...args),
 }));
 
+vi.mock("@/actions/payments", () => ({
+  recordPayment: vi.fn(),
+  voidPayment: vi.fn(),
+}));
+
 vi.mock("sonner", () => ({
   toast: {
     success: vi.fn(),
@@ -201,10 +206,8 @@ describe("Phase 7 Bills UI", () => {
     // Arrears badge/line shown cleanly
     expect(screen.getByText(/\+ Arrears: PKR 1,500\.00/)).toBeInTheDocument();
 
-    // No Record Payment button in Phase 7
-    expect(
-      screen.queryByRole("button", { name: /record payment|pay/i })
-    ).not.toBeInTheDocument();
+    // Quick Pay button is shown only on UNPAID/PARTIAL rows (bill_001 only, not VOID bill_002)
+    expect(screen.getAllByRole("button", { name: /^pay$/i })).toHaveLength(1);
   });
 
   it("shows Void button for ADMIN on non-void bills and hides it for CASHIER", () => {

@@ -144,3 +144,89 @@ export interface BulkGenerateBillsResult {
   createdCount: number;
   skippedCount: number;
 }
+
+export interface PaymentListItem {
+  id: string;
+  receiptNumber: string;
+  billId: string;
+  billNumber: string;
+  billStatus: "UNPAID" | "PARTIAL" | "PAID" | "VOID";
+  billingMonth: string | null;
+  billDescription: string;
+  subscriberId: string;
+  subscriberName: string;
+  subscriberPhone: string;
+  subscriberPppoe: string | null;
+  areaName: string;
+  amount: number;
+  paymentMethod: "CASH" | "BANK_TRANSFER" | "MOBILE_WALLET" | "CHEQUE";
+  referenceNumber: string | null;
+  notes: string | null;
+  collectedById: string;
+  collectedByName: string;
+  isVoided: boolean;
+  voidReason: string | null;
+  voidedAt: string | null;
+  paidAt: string;
+}
+
+export interface PayableBillOption {
+  id: string;
+  billNumber: string;
+  subscriberId: string;
+  subscriberName: string;
+  subscriberPhone: string;
+  subscriberPppoe: string | null;
+  billingMonth: string | null;
+  description: string;
+  totalAmount: number;
+  paidAmount: number;
+  remainingBalance: number;
+  status: "UNPAID" | "PARTIAL";
+}
+
+export interface PaymentReceiptData {
+  company: {
+    ispName: string;
+    phone: string | null;
+    address: string | null;
+    currencySymbol: string;
+    receiptFooter: string | null;
+  };
+  payment: {
+    id: string;
+    receiptNumber: string;
+    amount: number;
+    paymentMethod: "CASH" | "BANK_TRANSFER" | "MOBILE_WALLET" | "CHEQUE";
+    referenceNumber: string | null;
+    notes: string | null;
+    paidAt: string;
+    collectedByName: string;
+    isVoided: boolean;
+    voidReason: string | null;
+    voidedAt: string | null;
+  };
+  subscriber: {
+    id: string;
+    fullName: string;
+    phone: string;
+    pppoeUsername: string | null;
+    areaName: string;
+    packageName: string;
+    packageSpeedLabel: string;
+  };
+  bill: {
+    id: string;
+    billNumber: string;
+    billType: "MONTHLY" | "AD_HOC";
+    billingMonth: string | null;
+    description: string;
+    baseAmount: number;
+    extraCharges: number;
+    discount: number;
+    totalAmount: number;
+    paidAmount: number;
+    remainingBalance: number;
+    status: "UNPAID" | "PARTIAL" | "PAID" | "VOID";
+  };
+}

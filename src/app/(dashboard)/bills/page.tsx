@@ -57,6 +57,7 @@ async function BillsLoader({ searchParams }: BillsPageProps) {
       areas={data.areas}
       subscribers={data.subscribers}
       userRole={user.role}
+      collectorName={user.name}
       initialFilters={{
         search,
         billingMonth,

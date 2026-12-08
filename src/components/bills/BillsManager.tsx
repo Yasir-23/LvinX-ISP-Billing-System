@@ -9,6 +9,7 @@ import {
   Ban,
   ChevronLeft,
   ChevronRight,
+  CreditCard,
   Eye,
   FileText,
   Plus,
@@ -21,6 +22,7 @@ import { BillStatusBadge } from "@/components/bills/BillStatusBadge";
 import { BulkGenerateBillsDialog } from "@/components/bills/BulkGenerateBillsDialog";
 import { CreateAdHocBillDialog } from "@/components/bills/CreateAdHocBillDialog";
 import { VoidBillDialog } from "@/components/bills/VoidBillDialog";
+import { RecordPaymentDialog } from "@/components/payments/RecordPaymentDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -39,7 +41,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatCurrency } from "@/lib/format";
-import type { BillListItem, SelectOptionItem } from "@/types";
+import type {
+  BillListItem,
+  PayableBillOption,
+  SelectOptionItem,
+} from "@/types";
 
 interface BillsManagerProps {
   items: BillListItem[];
@@ -52,6 +58,7 @@ interface BillsManagerProps {
   areas: SelectOptionItem[];
   subscribers: SelectOptionItem[];
   userRole: Role;
+  collectorName?: string;
   initialFilters: {
     search: string;
     billingMonth: string;
@@ -94,6 +101,7 @@ export function BillsManager({
   areas,
   subscribers,
   userRole,
+  collectorName,
   initialFilters,
 }: BillsManagerProps) {
   const router = useRouter();
@@ -106,6 +114,25 @@ export function BillsManager({
   const [voidTargetBill, setVoidTargetBill] = useState<BillListItem | null>(
     null
   );
+  const [payTargetBill, setPayTargetBill] = useState<BillListItem | null>(null);
+
+  const preselectedPayableBill: PayableBillOption | null = payTargetBill
+    ? {
+        id: payTargetBill.id,
+        billNumber: payTargetBill.billNumber,
+        subscriberId: payTargetBill.subscriberId,
+        subscriberName: payTargetBill.subscriberName,
+        subscriberPhone: payTargetBill.subscriberPhone,
+        subscriberPppoe: payTargetBill.subscriberPppoe,
+        billingMonth: payTargetBill.billingMonth,
+        description: payTargetBill.description,
+        totalAmount: payTargetBill.totalAmount,
+        paidAmount: payTargetBill.paidAmount,
+        remainingBalance: payTargetBill.remainingBalance,
+        status:
+          payTargetBill.status === "PARTIAL" ? "PARTIAL" : "UNPAID",
+      }
+    : null;
 
   const isFirstRender = useRef(true);
 
@@ -481,6 +508,21 @@ export function BillsManager({
 
                     <TableCell className="text-right align-top">
                       <div className="flex items-center justify-end gap-1.5">
+                        {(bill.status === "UNPAID" ||
+                          bill.status === "PARTIAL") && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setPayTargetBill(bill)}
+                            className="text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                            title="Record payment"
+                          >
+                            <CreditCard className="mr-1 h-3.5 w-3.5" />
+                            Pay
+                          </Button>
+                        )}
+
                         <Button
                           type="button"
                           variant="ghost"
@@ -607,6 +649,16 @@ export function BillsManager({
           if (!open) setVoidTargetBill(null);
         }}
         currencySymbol={currencySymbol}
+      />
+
+      <RecordPaymentDialog
+        open={Boolean(payTargetBill)}
+        onOpenChange={(open) => {
+          if (!open) setPayTargetBill(null);
+        }}
+        preselectedBill={preselectedPayableBill}
+        currencySymbol={currencySymbol}
+        collectorName={collectorName}
       />
     </div>
   );
