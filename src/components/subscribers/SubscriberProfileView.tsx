@@ -383,7 +383,7 @@ export function SubscriberProfileView({
                   No bills generated yet
                 </h3>
                 <p className="mt-1 max-w-sm text-xs text-slate-500">
-                  Monthly and ad-hoc bills created for this subscriber will appear here.
+                  Monthly and manual bills created for this subscriber will appear here.
                 </p>
               </div>
             ) : (

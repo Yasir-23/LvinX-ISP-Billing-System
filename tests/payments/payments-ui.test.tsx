@@ -78,6 +78,20 @@ const PAYABLE_BILLS: PayableBillOption[] = [
     remainingBalance: 3000,
     status: "UNPAID",
   },
+  {
+    id: "cmxbill008vwvj4ieix008",
+    billNumber: "INV-202612-0008",
+    subscriberId: "cmxsub008",
+    subscriberName: "Bilal Raza",
+    subscriberPhone: "0302-9998877",
+    subscriberPppoe: "bilal.net",
+    billingMonth: "2026-12",
+    description: "Monthly Subscription - Dec 2026",
+    totalAmount: 1500,
+    paidAmount: 0,
+    remainingBalance: 1500,
+    status: "UNPAID",
+  },
 ];
 
 const SAMPLE_PAYMENTS: PaymentListItem[] = [
@@ -330,10 +344,21 @@ describe("Phase 8 Payments & Receipts UI", () => {
     expect(methodTrigger).toHaveTextContent("Cash");
 
     fireEvent.click(billTrigger);
+    const searchInput = screen.getByPlaceholderText(
+      "Search by bill #, name, phone, PPPoE..."
+    );
+
+    fireEvent.change(searchInput, { target: { value: "zzzz-no-match" } });
+    expect(
+      screen.getByText("No matching records found.")
+    ).toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: "INV-202612-0001" } });
+    expect(screen.queryByText(/Bilal Raza/)).not.toBeInTheDocument();
+
     const billOption = screen.getByRole("option", {
-      name: "INV-202612-0001 · Ali Khan · Due PKR 3,000.00",
+      name: /INV-202612-0001 · Ali Khan · Due PKR 3,000\.00/,
     });
-    fireEvent.pointerDown(billOption);
     fireEvent.click(billOption);
 
     expect(billTrigger).toHaveTextContent(

@@ -103,7 +103,7 @@ export function AuditLogsManager({
 
   const entityFilterItems = useMemo(
     () => [
-      { value: "ALL", label: "All Entities" },
+      { value: "ALL", label: "All Records" },
       ...availableEntityTypes.map((entity) => ({
         value: entity,
         label: entity,
@@ -201,8 +201,7 @@ export function AuditLogsManager({
           System Audit Logs
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Immutable administrative security trail of staff actions, billing
-          operations, and payment voids.
+          History of all staff actions, billing updates, and voided payments.
         </p>
       </div>
 
@@ -286,7 +285,7 @@ export function AuditLogsManager({
 
           <div className="md:col-span-2">
             <span className="mb-1.5 block text-xs font-medium text-slate-600">
-              Entity Type
+              Record Type
             </span>
             <Select
               value={selectedEntity}
@@ -295,9 +294,9 @@ export function AuditLogsManager({
               }
               items={entityFilterItems}
             >
-              <SelectTrigger aria-label="Entity Type" className="w-full">
-                <SelectValue placeholder="All Entities">
-                  {entityLabelMap.get(selectedEntity) ?? "All Entities"}
+              <SelectTrigger aria-label="Record Type" className="w-full">
+                <SelectValue placeholder="All Records">
+                  {entityLabelMap.get(selectedEntity) ?? "All Records"}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -356,7 +355,7 @@ export function AuditLogsManager({
                     Action
                   </TableHead>
                   <TableHead className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-                    Entity &amp; Target
+                    Record
                   </TableHead>
                   <TableHead className="text-right text-xs font-semibold tracking-wider text-slate-500 uppercase">
                     Details

@@ -73,7 +73,7 @@ export function BillDetailsDialog({
               <p className="text-xs font-medium text-slate-500">Area & Cycle</p>
               <p className="font-medium text-slate-900">{bill.areaName}</p>
               <p className="text-xs text-slate-600">
-                {bill.billType === "MONTHLY" ? "Monthly Bill" : "Ad-hoc Bill"} ·{" "}
+                {bill.billType === "MONTHLY" ? "Monthly Bill" : "Manual Bill"} ·{" "}
                 {formatBillingMonthLabel(bill.billingMonth)}
               </p>
               <p className="text-xs text-slate-600">

@@ -395,7 +395,7 @@ export function SubscriberFormDialog({
           {/* Network Reference */}
           <div className="space-y-3 border-t border-slate-100 pt-4">
             <p className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
-              Network Reference (Plain Text)
+              Connection Details
             </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">

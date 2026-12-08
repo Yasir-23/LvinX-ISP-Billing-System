@@ -25,6 +25,10 @@ export function isAdminOnlyRoute(pathname: string): boolean {
 export const authConfig = {
   session: {
     strategy: "jwt",
+    maxAge: 24 * 60 * 60, // 24 hours
+  },
+  jwt: {
+    maxAge: 24 * 60 * 60, // 24 hours
   },
   pages: {
     signIn: "/login",

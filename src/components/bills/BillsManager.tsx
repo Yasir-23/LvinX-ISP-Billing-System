@@ -249,7 +249,7 @@ export function BillsManager({
             Billing &amp; Invoices
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Generate monthly subscriber bills, create ad-hoc charges, and review
+            Generate monthly subscriber bills, add manual charges, and review
             carried-forward arrears.
           </p>
         </div>
@@ -257,7 +257,7 @@ export function BillsManager({
         <div className="flex flex-wrap items-center gap-2.5">
           <Button variant="outline" onClick={() => setAdHocDialogOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
-            Create Ad-hoc Bill
+            Create Manual Bill
           </Button>
           <Button onClick={() => setBulkDialogOpen(true)}>
             <Sparkles className="mr-2 h-4 w-4" />
@@ -398,7 +398,7 @@ export function BillsManager({
             <p className="mt-1 max-w-sm text-sm text-slate-500">
               {hasActiveFilters
                 ? "No bills match your current filters. Try adjusting or resetting your filters."
-                : "Generate monthly bills for active subscribers or create an ad-hoc invoice to get started."}
+                : "Generate monthly bills for active subscribers or create a manual bill to get started."}
             </p>
           </div>
         ) : (
@@ -465,7 +465,7 @@ export function BillsManager({
                           {formatMonthDisplay(bill.billingMonth)}
                         </span>
                         <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 uppercase">
-                          {bill.billType === "MONTHLY" ? "Monthly" : "Ad-hoc"}
+                          {bill.billType === "MONTHLY" ? "Monthly" : "Manual"}
                         </span>
                       </div>
                       <p className="mt-0.5 max-w-[220px] truncate text-xs text-slate-500">

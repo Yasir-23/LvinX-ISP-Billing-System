@@ -18,12 +18,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  SearchableSelect,
+  type SearchableSelectOption,
+} from "@/components/ui/searchable-select";
 import { formatCurrency } from "@/lib/format";
 import type { SelectOptionItem } from "@/types";
 
@@ -53,20 +50,16 @@ export function CreateAdHocBillDialog({
   const [dueDate, setDueDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [error, setError] = useState<string | null>(null);
 
-  const subscriberOptions = useMemo(
+  const subscriberOptions = useMemo<SearchableSelectOption[]>(
     () =>
       subscribers.map((s) => ({
         value: s.id,
         label: `${s.name}${s.subtitle ? ` (${s.subtitle})` : ""}${
           s.isActive === false ? " (Inactive)" : ""
         }`,
+        keywords: `${s.name} ${s.subtitle ?? ""}`,
       })),
     [subscribers]
-  );
-
-  const subscriberLabelMap = useMemo(
-    () => new Map(subscriberOptions.map((o) => [o.value, o.label])),
-    [subscriberOptions]
   );
 
   const parsedAmount = Number(amount) || 0;
@@ -114,7 +107,7 @@ export function CreateAdHocBillDialog({
         return;
       }
 
-      toast.success(`Ad-hoc bill ${result.data.billNumber} created.`);
+      toast.success(`Manual bill ${result.data.billNumber} created.`);
       onOpenChange(false);
       router.refresh();
     });
@@ -126,7 +119,7 @@ export function CreateAdHocBillDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ReceiptText className="h-5 w-5 text-blue-600" />
-            Create Ad-hoc Bill
+            Create Manual Bill
           </DialogTitle>
           <DialogDescription>
             Issue a custom one-time charge (e.g., installation fee, router
@@ -137,32 +130,17 @@ export function CreateAdHocBillDialog({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="adhoc-subscriber">Subscriber</Label>
-            <Select
+            <SearchableSelect
+              id="adhoc-subscriber"
+              ariaLabel="Subscriber"
               value={subscriberId}
-              onValueChange={(value) => setSubscriberId(value ?? "")}
-              items={subscriberOptions}
+              onValueChange={setSubscriberId}
+              options={subscriberOptions}
+              placeholder="Select a subscriber"
+              searchPlaceholder="Search by name, phone, PPPoE..."
+              emptyText="No matching records found."
               disabled={isPending}
-            >
-              <SelectTrigger
-                id="adhoc-subscriber"
-                aria-label="Subscriber"
-                className="w-full"
-              >
-                <SelectValue placeholder="Select a subscriber">
-                  {subscriberId
-                    ? subscriberLabelMap.get(subscriberId) ??
-                      "Select a subscriber"
-                    : "Select a subscriber"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {subscriberOptions.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            />
           </div>
 
           <div className="space-y-1.5">

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { SessionTimeoutGuard } from "@/components/auth/SessionTimeoutGuard";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import { requireAuth } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
@@ -31,6 +32,7 @@ async function DashboardAuthShell({
       ispName={ispName}
       user={{ id: user.id, name: user.name, role: user.role }}
     >
+      <SessionTimeoutGuard userId={user.id} />
       {children}
     </DashboardShell>
   );

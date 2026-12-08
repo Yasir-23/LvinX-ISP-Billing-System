@@ -106,10 +106,9 @@ export function BulkGenerateBillsDialog({
           <div className="flex items-start gap-2.5 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
             <p>
-              This action is idempotent. Only <strong>ACTIVE</strong>{" "}
+              Safe to run again anytime. Only <strong>ACTIVE</strong>{" "}
               subscribers are billed using their custom rate or package price,
-              and subscribers already billed for the selected month are
-              automatically skipped.
+              and anyone already billed for this month is automatically skipped.
             </p>
           </div>
 

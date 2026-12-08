@@ -19,6 +19,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from "@/components/ui/searchable-select";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -70,7 +74,7 @@ export function RecordPaymentDialog({
   const [receiptResult, setReceiptResult] =
     useState<RecordPaymentResult | null>(null);
 
-  const billOptions = useMemo(() => {
+  const billOptions = useMemo<SearchableSelectOption[]>(() => {
     const source = preselectedBill ? [preselectedBill] : payableBills;
     return source.map((bill) => ({
       value: bill.id,
@@ -78,13 +82,14 @@ export function RecordPaymentDialog({
         bill.remainingBalance,
         currencySymbol
       )}`,
+      description: `${bill.subscriberPhone}${
+        bill.subscriberPppoe ? ` · ${bill.subscriberPppoe}` : ""
+      } · ${bill.description}`,
+      keywords: `${bill.billNumber} ${bill.subscriberName} ${bill.subscriberPhone} ${
+        bill.subscriberPppoe ?? ""
+      } ${bill.description}`,
     }));
   }, [preselectedBill, payableBills, currencySymbol]);
-
-  const billLabelMap = useMemo(
-    () => new Map(billOptions.map((o) => [o.value, o.label])),
-    [billOptions]
-  );
 
   const methodLabelMap = useMemo(
     () => new Map(PAYMENT_METHOD_ITEMS.map((o) => [o.value, o.label])),
@@ -196,7 +201,7 @@ export function RecordPaymentDialog({
                 Payment Recorded
               </DialogTitle>
               <DialogDescription>
-                Receipt generated and bill balance updated atomically.
+                Receipt issued and bill balance updated.
               </DialogDescription>
             </DialogHeader>
 
@@ -269,38 +274,17 @@ export function RecordPaymentDialog({
               {!preselectedBill && (
                 <div className="space-y-1.5">
                   <Label htmlFor="payment-bill">Select Bill</Label>
-                  <Select
+                  <SearchableSelect
+                    id="payment-bill"
+                    ariaLabel="Select Bill"
                     value={selectedBillId}
                     onValueChange={handleBillChange}
-                    items={billOptions}
+                    options={billOptions}
+                    placeholder="Choose an unpaid or partial bill"
+                    searchPlaceholder="Search by bill #, name, phone, PPPoE..."
+                    emptyText="No matching records found."
                     disabled={isPending}
-                  >
-                    <SelectTrigger
-                      id="payment-bill"
-                      aria-label="Select Bill"
-                      className="w-full"
-                    >
-                      <SelectValue placeholder="Choose an unpaid or partial bill">
-                        {selectedBillId
-                          ? billLabelMap.get(selectedBillId) ??
-                            "Choose an unpaid or partial bill"
-                          : "Choose an unpaid or partial bill"}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {billOptions.length === 0 ? (
-                        <div className="px-3 py-2 text-xs text-slate-500">
-                          No unpaid or partial bills available.
-                        </div>
-                      ) : (
-                        billOptions.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))
-                      )}
-                    </SelectContent>
-                  </Select>
+                  />
                 </div>
               )}
 

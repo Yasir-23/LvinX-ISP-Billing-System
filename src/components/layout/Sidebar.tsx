@@ -163,7 +163,7 @@ function SidebarContent({
       </nav>
 
       <div className="border-t border-slate-800 px-5 py-3 text-xs text-slate-500">
-        Phase 1 Staff Portal
+        ISP Billing Portal
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { Role } from "@prisma/client";
 import { Loader2, LogOut, Menu } from "lucide-react";
 import { logoutAction } from "@/actions/auth";
+import { clearSessionTimeoutStorage } from "@/components/auth/SessionTimeoutGuard";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +48,7 @@ export function Topbar({ userName, userRole, onOpenMobile }: TopbarProps) {
 
   const handleLogout = () => {
     startTransition(async () => {
+      clearSessionTimeoutStorage();
       await logoutAction();
     });
   };

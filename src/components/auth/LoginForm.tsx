@@ -1,8 +1,17 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { AlertCircle, Eye, EyeOff, Loader2, Lock, UserCheck } from "lucide-react";
+import { useActionState, useEffect, useState } from "react";
+import {
+  AlertCircle,
+  Clock,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  UserCheck,
+} from "lucide-react";
 import { loginAction, type LoginActionState } from "@/actions/auth";
+import { clearSessionTimeoutStorage } from "@/components/auth/SessionTimeoutGuard";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -16,14 +25,19 @@ import { Label } from "@/components/ui/label";
 
 interface LoginFormProps {
   ispName: string;
+  reason?: string;
 }
 
-export function LoginForm({ ispName }: LoginFormProps) {
+export function LoginForm({ ispName, reason }: LoginFormProps) {
   const [state, formAction, isPending] = useActionState<
     LoginActionState | undefined,
     FormData
   >(loginAction, undefined);
   const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    clearSessionTimeoutStorage();
+  }, []);
 
   return (
     <Card className="w-full max-w-md border border-slate-200 bg-white shadow-sm ring-0 py-0">
@@ -41,6 +55,18 @@ export function LoginForm({ ispName }: LoginFormProps) {
 
       <CardContent className="px-6 py-6">
         <form action={formAction} className="space-y-4">
+          {reason === "timeout" && !state?.error && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800"
+            >
+              <Clock className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Your session expired due to inactivity. Please sign in again.
+              </span>
+            </div>
+          )}
+
           {state?.error && (
             <div
               role="alert"

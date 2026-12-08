@@ -284,10 +284,21 @@ describe("Phase 7 Bills UI", () => {
     expect(subscriberTrigger).toHaveTextContent("Select a subscriber");
 
     fireEvent.click(subscriberTrigger);
+    const searchInput = screen.getByPlaceholderText(
+      "Search by name, phone, PPPoE..."
+    );
+
+    fireEvent.change(searchInput, { target: { value: "no-match-xyz" } });
+    expect(
+      screen.getByText("No matching records found.")
+    ).toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: "ali.pppoe" } });
+    expect(screen.queryByText(/Sara Ahmed/)).not.toBeInTheDocument();
+
     const aliOption = screen.getByRole("option", {
-      name: "Ali Khan (0300-1112233 · ali.pppoe · Main Market)",
+      name: /Ali Khan \(0300-1112233 · ali\.pppoe · Main Market\)/,
     });
-    fireEvent.pointerDown(aliOption);
     fireEvent.click(aliOption);
 
     expect(subscriberTrigger).toHaveTextContent(

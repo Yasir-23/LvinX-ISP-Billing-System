@@ -228,7 +228,7 @@ async function DashboardOverview() {
               No payments recorded yet
             </h4>
             <p className="mt-1 max-w-sm text-xs text-slate-500">
-              Generate monthly or ad-hoc bills and record payments to see live receipts and collector totals here.
+              Generate monthly or manual bills and record payments to see live receipts and collector totals here.
             </p>
             <Link
               href="/bills"

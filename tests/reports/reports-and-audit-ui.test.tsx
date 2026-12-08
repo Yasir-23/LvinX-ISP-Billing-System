@@ -258,7 +258,7 @@ describe("Phase 9 Reports & Audit Logs UI", () => {
     });
     const actionTrigger = screen.getByRole("combobox", { name: "Action" });
     const entityTrigger = screen.getByRole("combobox", {
-      name: "Entity Type",
+      name: "Record Type",
     });
     const pageSizeTrigger = screen.getByRole("combobox", {
       name: "Rows per page",
@@ -266,7 +266,7 @@ describe("Phase 9 Reports & Audit Logs UI", () => {
 
     expect(actorTrigger).toHaveTextContent("All Staff");
     expect(actionTrigger).toHaveTextContent("All Actions");
-    expect(entityTrigger).toHaveTextContent("All Entities");
+    expect(entityTrigger).toHaveTextContent("All Records");
     expect(pageSizeTrigger).toHaveTextContent("25");
 
     expect(document.body.textContent).not.toContain("cmxuser002vwvj4ieix002");

@@ -3,8 +3,13 @@ import { connection } from "next/server";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { prisma } from "@/lib/prisma";
 
-async function LoginCardLoader() {
+async function LoginCardLoader({
+  searchParams,
+}: {
+  searchParams: Promise<{ reason?: string }>;
+}) {
   await connection();
+  const resolved = await searchParams;
 
   let ispName = process.env.NEXT_PUBLIC_APP_NAME || "ISP Billing Portal";
   try {
@@ -19,7 +24,7 @@ async function LoginCardLoader() {
     // Fallback to configured app name if settings are unavailable
   }
 
-  return <LoginForm ispName={ispName} />;
+  return <LoginForm ispName={ispName} reason={resolved.reason} />;
 }
 
 function LoginCardFallback() {
@@ -36,11 +41,15 @@ function LoginCardFallback() {
   );
 }
 
-export default function LoginPage() {
+export default function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ reason?: string }>;
+}) {
   return (
     <main className="flex min-h-screen flex-1 flex-col items-center justify-center bg-slate-50 px-4 py-12">
       <Suspense fallback={<LoginCardFallback />}>
-        <LoginCardLoader />
+        <LoginCardLoader searchParams={searchParams} />
       </Suspense>
     </main>
   );
