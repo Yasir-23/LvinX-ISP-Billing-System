@@ -44,9 +44,10 @@ function toMoneyNumber(value: Prisma.Decimal | null | undefined): number {
 }
 
 /**
- * Fetches live operational KPIs and recent payments for the Overview Dashboard.
+ * Fetches live operational KPIs and recent payments strictly scoped to an organization.
  */
 export async function getDashboardKpis(
+  organizationId: string,
   currentUserId: string,
   referenceDate: Date = new Date()
 ): Promise<DashboardKpis> {
@@ -69,16 +70,17 @@ export async function getDashboardKpis(
     recentPaymentsRows,
   ] = await Promise.all([
     prisma.companySetting.findUnique({
-      where: { id: "default" },
+      where: { organizationId },
       select: { currencySymbol: true, ispName: true },
     }),
     prisma.subscriber.groupBy({
       by: ["status"],
-      where: { isDeleted: false },
+      where: { organizationId, isDeleted: false },
       _count: { _all: true },
     }),
     prisma.bill.aggregate({
       where: {
+        organizationId,
         billingMonth,
         status: { not: BillStatus.VOID },
       },
@@ -86,6 +88,7 @@ export async function getDashboardKpis(
     }),
     prisma.payment.aggregate({
       where: {
+        organizationId,
         isVoided: false,
         paidAt: { gte: monthStart, lte: monthEnd },
       },
@@ -93,6 +96,7 @@ export async function getDashboardKpis(
     }),
     prisma.bill.aggregate({
       where: {
+        organizationId,
         status: { in: [BillStatus.UNPAID, BillStatus.PARTIAL] },
       },
       _sum: { totalAmount: true, paidAmount: true },
@@ -100,6 +104,7 @@ export async function getDashboardKpis(
     }),
     prisma.payment.aggregate({
       where: {
+        organizationId,
         isVoided: false,
         paidAt: { gte: dayStart, lte: dayEnd },
       },
@@ -107,6 +112,7 @@ export async function getDashboardKpis(
     }),
     prisma.payment.aggregate({
       where: {
+        organizationId,
         isVoided: false,
         paymentMethod: PaymentMethod.CASH,
         paidAt: { gte: dayStart, lte: dayEnd },
@@ -115,6 +121,7 @@ export async function getDashboardKpis(
     }),
     prisma.payment.aggregate({
       where: {
+        organizationId,
         isVoided: false,
         collectedById: currentUserId,
         paidAt: { gte: dayStart, lte: dayEnd },
@@ -123,6 +130,7 @@ export async function getDashboardKpis(
     }),
     prisma.payment.aggregate({
       where: {
+        organizationId,
         isVoided: false,
         collectedById: currentUserId,
         paymentMethod: PaymentMethod.CASH,
@@ -131,7 +139,7 @@ export async function getDashboardKpis(
       _sum: { amount: true },
     }),
     prisma.payment.findMany({
-      where: { isVoided: false },
+      where: { organizationId, isVoided: false },
       orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
       take: 10,
       include: {
@@ -184,7 +192,7 @@ export async function getDashboardKpis(
 
   return {
     currencySymbol: companySetting?.currencySymbol ?? "PKR",
-    ispName: companySetting?.ispName ?? "FastNet ISP",
+    ispName: companySetting?.ispName ?? "LvinX ISP Billing",
     billingMonth,
     activeSubscribers,
     suspendedSubscribers,

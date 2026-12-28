@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export interface CreateAuditLogInput {
+  organizationId: string;
   actorId: string;
   action: string;
   entityType: string;
@@ -19,6 +20,7 @@ export async function createAuditLog(
   const client = tx ?? prisma;
   await client.auditLog.create({
     data: {
+      organizationId: input.organizationId,
       actorId: input.actorId,
       action: input.action,
       entityType: input.entityType,

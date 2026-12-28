@@ -97,11 +97,12 @@ export function computePreviousBalanceForBill(
  */
 export async function getNextBillSequence(
   tx: Prisma.TransactionClient,
+  organizationId: string,
   yearMonthCompact: string
 ): Promise<number> {
   const prefix = `INV-${yearMonthCompact}-`;
   const existing = await tx.bill.findMany({
-    where: { billNumber: { startsWith: prefix } },
+    where: { organizationId, billNumber: { startsWith: prefix } },
     select: { billNumber: true },
   });
 
@@ -127,6 +128,7 @@ export function formatBillNumber(
  * Fetches paginated bills with search/filters, arrears carry-forward, and filter options.
  */
 export async function getBills(
+  organizationId: string,
   filters: BillFilters = {}
 ): Promise<PaginatedBillsResult> {
   const page = Math.max(1, filters.page ?? 1);
@@ -134,6 +136,7 @@ export async function getBills(
   const search = filters.search?.trim();
 
   const where: Prisma.BillWhereInput = {
+    organizationId,
     ...(filters.billingMonth && filters.billingMonth !== "ALL"
       ? { billingMonth: filters.billingMonth }
       : {}),
@@ -196,21 +199,22 @@ export async function getBills(
       },
     }),
     prisma.companySetting.findUnique({
-      where: { id: "default" },
+      where: { organizationId },
       select: { currencySymbol: true },
     }),
     prisma.bill.findMany({
-      where: { billingMonth: { not: null } },
+      where: { organizationId, billingMonth: { not: null } },
       distinct: ["billingMonth"],
       select: { billingMonth: true },
       orderBy: { billingMonth: "desc" },
     }),
     prisma.area.findMany({
+      where: { organizationId },
       orderBy: { name: "asc" },
       select: { id: true, name: true, isActive: true },
     }),
     prisma.subscriber.findMany({
-      where: { isDeleted: false },
+      where: { organizationId, isDeleted: false },
       orderBy: { fullName: "asc" },
       select: {
         id: true,
@@ -232,6 +236,7 @@ export async function getBills(
   if (pageSubscriberIds.length > 0) {
     const openBills = await prisma.bill.findMany({
       where: {
+        organizationId,
         subscriberId: { in: pageSubscriberIds },
         status: { in: [BillStatus.UNPAID, BillStatus.PARTIAL] },
       },

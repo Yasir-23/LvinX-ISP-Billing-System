@@ -1,20 +1,25 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { Role } from "@prisma/client";
 import { PackagesManager } from "@/components/packages/PackagesManager";
-import { requireRole } from "@/lib/auth-helpers";
+import { requireTenantAdmin, UnauthorizedError } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import type { PackageItem } from "@/types";
 
 async function PackagesLoader() {
+  let organizationId: string;
   try {
-    await requireRole([Role.ADMIN]);
-  } catch {
+    const ctx = await requireTenantAdmin();
+    organizationId = ctx.organizationId;
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      redirect("/login");
+    }
     redirect("/");
   }
 
   const [packages, setting] = await Promise.all([
     prisma.package.findMany({
+      where: { organizationId },
       orderBy: { monthlyPrice: "asc" },
       include: {
         _count: {
@@ -23,7 +28,7 @@ async function PackagesLoader() {
       },
     }),
     prisma.companySetting.findUnique({
-      where: { id: "default" },
+      where: { organizationId },
       select: { currencySymbol: true },
     }),
   ]);

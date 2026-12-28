@@ -1,25 +1,29 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { Role } from "@prisma/client";
 import { SettingsForm } from "@/components/settings/SettingsForm";
-import { requireRole } from "@/lib/auth-helpers";
+import { requireTenantAdmin, UnauthorizedError } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import type { CompanySettingData } from "@/types";
 
 async function SettingsLoader() {
+  let organizationId: string;
   try {
-    await requireRole([Role.ADMIN]);
-  } catch {
+    const ctx = await requireTenantAdmin();
+    organizationId = ctx.organizationId;
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      redirect("/login");
+    }
     redirect("/");
   }
 
   const setting = await prisma.companySetting.findUnique({
-    where: { id: "default" },
+    where: { organizationId },
   });
 
   const initialSettings: CompanySettingData = {
-    id: setting?.id ?? "default",
-    ispName: setting?.ispName ?? "FastNet ISP",
+    id: setting?.id ?? "",
+    ispName: setting?.ispName ?? "My ISP",
     phone: setting?.phone ?? null,
     address: setting?.address ?? null,
     currencySymbol: setting?.currencySymbol ?? "PKR",

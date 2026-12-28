@@ -1,7 +1,8 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import type { PaymentMethod } from "@prisma/client";
 import { PaymentsManager } from "@/components/payments/PaymentsManager";
-import { requireAuth } from "@/lib/auth-helpers";
+import { requireTenantAuth, UnauthorizedError } from "@/lib/auth-helpers";
 import { getPayments } from "@/lib/payments";
 import { normalizePageSize } from "@/lib/subscribers";
 
@@ -25,7 +26,18 @@ const VALID_METHODS = new Set<string>([
 const VALID_STATUSES = new Set<string>(["ACTIVE", "VOIDED"]);
 
 async function PaymentsLoader({ searchParams }: PaymentsPageProps) {
-  const user = await requireAuth();
+  let user;
+  let organizationId: string;
+  try {
+    const ctx = await requireTenantAuth();
+    user = ctx.user;
+    organizationId = ctx.organizationId;
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      redirect("/login");
+    }
+    redirect("/super-admin");
+  }
   const resolved = await searchParams;
 
   const search = resolved.search?.trim() ?? "";
@@ -45,7 +57,7 @@ async function PaymentsLoader({ searchParams }: PaymentsPageProps) {
     resolved.pageSize ? Number.parseInt(resolved.pageSize, 10) : undefined
   );
 
-  const data = await getPayments({
+  const data = await getPayments(organizationId, {
     search: search || undefined,
     method,
     collectedById: collectedById !== "ALL" ? collectedById : undefined,

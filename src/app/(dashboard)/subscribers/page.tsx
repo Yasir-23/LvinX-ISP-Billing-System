@@ -1,7 +1,8 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import type { SubscriberStatus } from "@prisma/client";
 import { SubscribersDirectory } from "@/components/subscribers/SubscribersDirectory";
-import { requireAuth } from "@/lib/auth-helpers";
+import { requireTenantAuth, UnauthorizedError } from "@/lib/auth-helpers";
 import {
   getSubscriberFormOptions,
   getSubscribers,
@@ -22,7 +23,16 @@ interface SubscribersPageProps {
 const VALID_STATUSES = new Set(["ACTIVE", "SUSPENDED", "DISCONNECTED"]);
 
 async function SubscribersLoader({ searchParams }: SubscribersPageProps) {
-  await requireAuth();
+  let organizationId: string;
+  try {
+    const ctx = await requireTenantAuth();
+    organizationId = ctx.organizationId;
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      redirect("/login");
+    }
+    redirect("/super-admin");
+  }
 
   const resolvedParams = await searchParams;
   const search = resolvedParams.search ?? "";
@@ -40,8 +50,15 @@ async function SubscribersLoader({ searchParams }: SubscribersPageProps) {
   );
 
   const [subscribersResult, formOptions] = await Promise.all([
-    getSubscribers({ search, areaId, packageId, status, page, pageSize }),
-    getSubscriberFormOptions(),
+    getSubscribers(organizationId, {
+      search,
+      areaId,
+      packageId,
+      status,
+      page,
+      pageSize,
+    }),
+    getSubscriberFormOptions(organizationId),
   ]);
 
   return (

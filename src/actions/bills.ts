@@ -4,13 +4,12 @@ import {
   BillStatus,
   BillType,
   Prisma,
-  Role,
   SubscriberStatus,
 } from "@prisma/client";
 import { format, parse } from "date-fns";
 import { handleActionError, validationErrorResult } from "@/lib/action-utils";
 import { createAuditLog } from "@/lib/audit";
-import { requireAuth, requireRole } from "@/lib/auth-helpers";
+import { requireTenantAdmin, requireTenantAuth } from "@/lib/auth-helpers";
 import { formatBillNumber, getNextBillSequence } from "@/lib/bills";
 import { prisma } from "@/lib/prisma";
 import { safeRevalidatePaths } from "@/lib/revalidate";
@@ -33,13 +32,13 @@ function parseIsoDate(dateStr: string): Date {
 }
 
 /**
- * Idempotently generates MONTHLY bills for all ACTIVE subscribers for the selected YYYY-MM month.
+ * Idempotently generates MONTHLY bills for all ACTIVE subscribers within the caller's organization.
  */
 export async function generateBulkMonthlyBills(
   input: BulkGenerateBillsInput
 ): Promise<ActionResult<BulkGenerateBillsResult>> {
   try {
-    const actor = await requireAuth();
+    const { user: actor, organizationId } = await requireTenantAuth();
     const parsed = bulkGenerateBillsSchema.safeParse(input);
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
@@ -56,6 +55,7 @@ export async function generateBulkMonthlyBills(
     const result = await prisma.$transaction(async (tx) => {
       const activeSubscribers = await tx.subscriber.findMany({
         where: {
+          organizationId,
           status: SubscriberStatus.ACTIVE,
           isDeleted: false,
         },
@@ -68,6 +68,7 @@ export async function generateBulkMonthlyBills(
       if (activeSubscribers.length === 0) {
         await createAuditLog(
           {
+            organizationId,
             actorId: actor.id,
             action: "BULK_BILLS_GENERATED",
             entityType: "Bill",
@@ -81,6 +82,7 @@ export async function generateBulkMonthlyBills(
 
       const existingBills = await tx.bill.findMany({
         where: {
+          organizationId,
           billType: BillType.MONTHLY,
           billingMonth,
           status: { not: BillStatus.VOID },
@@ -99,7 +101,11 @@ export async function generateBulkMonthlyBills(
       let createdCount = 0;
 
       if (subscribersToBill.length > 0) {
-        let nextSeq = await getNextBillSequence(tx, yearMonthCompact);
+        let nextSeq = await getNextBillSequence(
+          tx,
+          organizationId,
+          yearMonthCompact
+        );
 
         const batchData = subscribersToBill.map((sub) => {
           const baseAmount = sub.customPrice ?? sub.package.monthlyPrice;
@@ -107,6 +113,7 @@ export async function generateBulkMonthlyBills(
           nextSeq += 1;
 
           return {
+            organizationId,
             billNumber,
             subscriberId: sub.id,
             billType: BillType.MONTHLY,
@@ -132,6 +139,7 @@ export async function generateBulkMonthlyBills(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "BULK_BILLS_GENERATED",
           entityType: "Bill",
@@ -157,20 +165,24 @@ export async function generateBulkMonthlyBills(
 }
 
 /**
- * Creates a manual ad-hoc bill (e.g., installation, router, cable charges) for a subscriber.
+ * Creates a manual ad-hoc bill (e.g., installation, router, cable charges) for a subscriber in the caller's organization.
  */
 export async function createAdHocBill(
   input: AdHocBillInput
 ): Promise<ActionResult<{ id: string; billNumber: string }>> {
   try {
-    const actor = await requireAuth();
+    const { user: actor, organizationId } = await requireTenantAuth();
     const parsed = adHocBillSchema.safeParse(input);
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
     }
 
     const subscriber = await prisma.subscriber.findFirst({
-      where: { id: parsed.data.subscriberId, isDeleted: false },
+      where: {
+        id: parsed.data.subscriberId,
+        organizationId,
+        isDeleted: false,
+      },
       select: { id: true, fullName: true },
     });
 
@@ -195,11 +207,16 @@ export async function createAdHocBill(
     const totalAmount = baseAmount.minus(discount);
 
     const created = await prisma.$transaction(async (tx) => {
-      const nextSeq = await getNextBillSequence(tx, yearMonthCompact);
+      const nextSeq = await getNextBillSequence(
+        tx,
+        organizationId,
+        yearMonthCompact
+      );
       const billNumber = formatBillNumber(yearMonthCompact, nextSeq);
 
       const bill = await tx.bill.create({
         data: {
+          organizationId,
           billNumber,
           subscriberId: subscriber.id,
           billType: BillType.AD_HOC,
@@ -219,6 +236,7 @@ export async function createAdHocBill(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "AD_HOC_BILL_CREATED",
           entityType: "Bill",
@@ -250,20 +268,20 @@ export async function createAdHocBill(
 }
 
 /**
- * Voids an unpaid bill (ADMIN only). Blocked if any non-voided payments exist.
+ * Voids an unpaid bill (ADMIN only, strictly within the caller's organization).
  */
 export async function voidBill(
   input: VoidBillInput
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    const actor = await requireRole([Role.ADMIN]);
+    const { user: actor, organizationId } = await requireTenantAdmin();
     const parsed = voidBillSchema.safeParse(input);
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
     }
 
-    const bill = await prisma.bill.findUnique({
-      where: { id: parsed.data.billId },
+    const bill = await prisma.bill.findFirst({
+      where: { id: parsed.data.billId, organizationId },
       select: {
         id: true,
         billNumber: true,
@@ -284,6 +302,7 @@ export async function voidBill(
     const activePaymentsCount = await prisma.payment.count({
       where: {
         billId: bill.id,
+        organizationId,
         isVoided: false,
       },
     });
@@ -309,6 +328,7 @@ export async function voidBill(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "BILL_VOIDED",
           entityType: "Bill",

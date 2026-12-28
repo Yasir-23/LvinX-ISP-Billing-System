@@ -4,7 +4,7 @@ import { Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { handleActionError, validationErrorResult } from "@/lib/action-utils";
 import { createAuditLog } from "@/lib/audit";
-import { requireRole } from "@/lib/auth-helpers";
+import { requireTenantAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { safeRevalidatePaths } from "@/lib/revalidate";
 import {
@@ -39,7 +39,7 @@ export async function createStaff(
   input: CreateStaffInput
 ): Promise<ActionResult<StaffItem>> {
   try {
-    const actor = await requireRole([Role.ADMIN]);
+    const { user: actor, organizationId } = await requireTenantAdmin();
     const parsed = createStaffSchema.safeParse(input);
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
@@ -62,6 +62,7 @@ export async function createStaff(
     const createdUser = await prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
+          organizationId,
           fullName: parsed.data.fullName,
           email,
           phone,
@@ -73,6 +74,7 @@ export async function createStaff(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "STAFF_CREATED",
           entityType: "User",
@@ -102,7 +104,7 @@ export async function updateStaff(
   input: UpdateStaffInput
 ): Promise<ActionResult<StaffItem>> {
   try {
-    const actor = await requireRole([Role.ADMIN]);
+    const { user: actor, organizationId } = await requireTenantAdmin();
     const parsed = updateStaffSchema.safeParse(input);
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
@@ -115,8 +117,12 @@ export async function updateStaff(
       };
     }
 
-    const existing = await prisma.user.findUnique({
-      where: { id: parsed.data.id },
+    const existing = await prisma.user.findFirst({
+      where: {
+        id: parsed.data.id,
+        organizationId,
+        role: { in: [Role.ADMIN, Role.CASHIER] },
+      },
       select: { id: true, role: true },
     });
     if (!existing) {
@@ -172,6 +178,7 @@ export async function updateStaff(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "STAFF_UPDATED",
           entityType: "User",
@@ -202,7 +209,7 @@ export async function toggleStaffActive(
   id: string
 ): Promise<ActionResult<StaffItem>> {
   try {
-    const actor = await requireRole([Role.ADMIN]);
+    const { user: actor, organizationId } = await requireTenantAdmin();
     if (!id) {
       return { success: false, error: "Staff ID is required." };
     }
@@ -214,7 +221,13 @@ export async function toggleStaffActive(
       };
     }
 
-    const existing = await prisma.user.findUnique({ where: { id } });
+    const existing = await prisma.user.findFirst({
+      where: {
+        id,
+        organizationId,
+        role: { in: [Role.ADMIN, Role.CASHIER] },
+      },
+    });
     if (!existing) {
       return { success: false, error: "Staff member not found." };
     }
@@ -227,6 +240,7 @@ export async function toggleStaffActive(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: updated.isActive ? "STAFF_ACTIVATED" : "STAFF_DEACTIVATED",
           entityType: "User",

@@ -1,10 +1,10 @@
 "use server";
 
-import { BillStatus, Prisma, Role } from "@prisma/client";
+import { BillStatus, Prisma } from "@prisma/client";
 import { format } from "date-fns";
 import { handleActionError, validationErrorResult } from "@/lib/action-utils";
 import { createAuditLog } from "@/lib/audit";
-import { requireAuth, requireRole } from "@/lib/auth-helpers";
+import { requireTenantAdmin, requireTenantAuth } from "@/lib/auth-helpers";
 import { formatReceiptNumber, getNextReceiptSequence } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
 import { safeRevalidatePaths } from "@/lib/revalidate";
@@ -26,14 +26,14 @@ export interface RecordPaymentResult {
 }
 
 /**
- * Atomically records a payment against an UNPAID or PARTIAL bill,
+ * Atomically records a payment against an UNPAID or PARTIAL bill in the caller's organization,
  * attributes collectedById to the authenticated session user, and updates bill balances.
  */
 export async function recordPayment(
   input: RecordPaymentInput
 ): Promise<ActionResult<RecordPaymentResult>> {
   try {
-    const actor = await requireAuth();
+    const { user: actor, organizationId } = await requireTenantAuth();
     const parsed = recordPaymentSchema.safeParse(input);
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
@@ -44,8 +44,8 @@ export async function recordPayment(
     const notes = parsed.data.notes?.trim() || null;
 
     const result = await prisma.$transaction(async (tx) => {
-      const bill = await tx.bill.findUnique({
-        where: { id: parsed.data.billId },
+      const bill = await tx.bill.findFirst({
+        where: { id: parsed.data.billId, organizationId },
       });
 
       if (!bill) {
@@ -75,11 +75,16 @@ export async function recordPayment(
 
       const paidAt = new Date();
       const yearMonthCompact = format(paidAt, "yyyyMM");
-      const seq = await getNextReceiptSequence(tx, yearMonthCompact);
+      const seq = await getNextReceiptSequence(
+        tx,
+        organizationId,
+        yearMonthCompact
+      );
       const receiptNumber = formatReceiptNumber(yearMonthCompact, seq);
 
       const payment = await tx.payment.create({
         data: {
+          organizationId,
           receiptNumber,
           billId: bill.id,
           subscriberId: bill.subscriberId,
@@ -109,6 +114,7 @@ export async function recordPayment(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "PAYMENT_RECORDED",
           entityType: "Payment",
@@ -160,21 +166,22 @@ export async function recordPayment(
 }
 
 /**
- * Voids an active payment (ADMIN only) and recalculates the linked bill's paidAmount and status.
+ * Voids an active payment (ADMIN only, strictly within the caller's organization)
+ * and recalculates the linked bill's paidAmount and status.
  */
 export async function voidPayment(
   input: VoidPaymentInput
 ): Promise<ActionResult<{ id: string; billId: string; billStatus: BillStatus }>> {
   try {
-    const actor = await requireRole([Role.ADMIN]);
+    const { user: actor, organizationId } = await requireTenantAdmin();
     const parsed = voidPaymentSchema.safeParse(input);
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
     }
 
     const result = await prisma.$transaction(async (tx) => {
-      const payment = await tx.payment.findUnique({
-        where: { id: parsed.data.paymentId },
+      const payment = await tx.payment.findFirst({
+        where: { id: parsed.data.paymentId, organizationId },
         include: { bill: true },
       });
 
@@ -199,6 +206,7 @@ export async function voidPayment(
       const activeAgg = await tx.payment.aggregate({
         where: {
           billId: payment.billId,
+          organizationId,
           isVoided: false,
         },
         _sum: { amount: true },
@@ -227,6 +235,7 @@ export async function voidPayment(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "PAYMENT_VOIDED",
           entityType: "Payment",

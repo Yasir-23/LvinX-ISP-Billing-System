@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { Role } from "@prisma/client";
 import { SessionTimeoutGuard } from "@/components/auth/SessionTimeoutGuard";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import { requireAuth } from "@/lib/auth-helpers";
@@ -17,15 +18,22 @@ async function DashboardAuthShell({
     redirect("/login");
   }
 
-  const setting = await prisma.companySetting.findUnique({
-    where: { id: "default" },
-    select: { ispName: true },
-  });
-
-  const ispName =
-    setting?.ispName ??
-    process.env.NEXT_PUBLIC_APP_NAME ??
-    "ISP Billing Portal";
+  let ispName = process.env.NEXT_PUBLIC_APP_NAME ?? "LvinX ISP Billing";
+  if (user.role === Role.SUPER_ADMIN) {
+    ispName = "LvinX Platform";
+  } else if (user.organizationId) {
+    const setting = await prisma.companySetting.findUnique({
+      where: { organizationId: user.organizationId },
+      select: { ispName: true },
+    });
+    if (setting?.ispName) {
+      ispName = setting.ispName;
+    } else if (user.organizationName) {
+      ispName = user.organizationName;
+    }
+  } else {
+    redirect("/login");
+  }
 
   return (
     <DashboardShell

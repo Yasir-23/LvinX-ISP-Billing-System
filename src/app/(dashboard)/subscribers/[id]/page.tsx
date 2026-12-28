@@ -1,7 +1,7 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { SubscriberProfileView } from "@/components/subscribers/SubscriberProfileView";
-import { requireAuth } from "@/lib/auth-helpers";
+import { requireTenantAuth, UnauthorizedError } from "@/lib/auth-helpers";
 import {
   getSubscriberFormOptions,
   getSubscriberProfile,
@@ -14,12 +14,21 @@ interface SubscriberProfilePageProps {
 async function SubscriberProfileLoader({
   params,
 }: SubscriberProfilePageProps) {
-  await requireAuth();
+  let organizationId: string;
+  try {
+    const ctx = await requireTenantAuth();
+    organizationId = ctx.organizationId;
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      redirect("/login");
+    }
+    redirect("/super-admin");
+  }
 
   const { id } = await params;
   const [profile, formOptions] = await Promise.all([
-    getSubscriberProfile(id),
-    getSubscriberFormOptions(),
+    getSubscriberProfile(organizationId, id),
+    getSubscriberFormOptions(organizationId),
   ]);
 
   if (!profile) {

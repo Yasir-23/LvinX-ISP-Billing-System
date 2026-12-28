@@ -98,6 +98,7 @@ export function normalizePageSize(value?: number): number {
  * along with each subscriber's outstanding balance from non-voided unpaid/partial bills.
  */
 export async function getSubscribers(
+  organizationId: string,
   filters: SubscriberFilters = {}
 ): Promise<PaginatedSubscribersResult> {
   const page = Math.max(1, filters.page ?? 1);
@@ -105,6 +106,7 @@ export async function getSubscribers(
   const search = filters.search?.trim();
 
   const where: Prisma.SubscriberWhereInput = {
+    organizationId,
     isDeleted: false,
     ...(filters.areaId && filters.areaId !== "ALL"
       ? { areaId: filters.areaId }
@@ -138,6 +140,7 @@ export async function getSubscribers(
         package: { select: { name: true, speedLabel: true, monthlyPrice: true } },
         bills: {
           where: {
+            organizationId,
             status: { in: [BillStatus.UNPAID, BillStatus.PARTIAL] },
           },
           select: {
@@ -148,7 +151,7 @@ export async function getSubscribers(
       },
     }),
     prisma.companySetting.findUnique({
-      where: { id: "default" },
+      where: { organizationId },
       select: { currencySymbol: true },
     }),
   ]);
@@ -175,18 +178,21 @@ export async function getSubscribers(
  * Fetches complete subscriber profile, financial summary, billing history, and payment history.
  */
 export async function getSubscriberProfile(
+  organizationId: string,
   id: string
 ): Promise<SubscriberProfileData | null> {
   const [subscriber, setting] = await Promise.all([
     prisma.subscriber.findFirst({
-      where: { id, isDeleted: false },
+      where: { id, organizationId, isDeleted: false },
       include: {
         area: { select: { name: true } },
         package: { select: { name: true, speedLabel: true, monthlyPrice: true } },
         bills: {
+          where: { organizationId },
           orderBy: [{ createdAt: "desc" }],
         },
         payments: {
+          where: { organizationId },
           orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
           include: {
             bill: { select: { billNumber: true } },
@@ -196,7 +202,7 @@ export async function getSubscriberProfile(
       },
     }),
     prisma.companySetting.findUnique({
-      where: { id: "default" },
+      where: { organizationId },
       select: { currencySymbol: true },
     }),
   ]);
@@ -275,17 +281,21 @@ export async function getSubscriberProfile(
 /**
  * Fetches Area and Package options for Subscriber filters and forms.
  */
-export async function getSubscriberFormOptions(): Promise<{
+export async function getSubscriberFormOptions(
+  organizationId: string
+): Promise<{
   areas: SelectOptionItem[];
   packages: SelectOptionItem[];
   currencySymbol: string;
 }> {
   const [areas, packages, setting] = await Promise.all([
     prisma.area.findMany({
+      where: { organizationId },
       orderBy: { name: "asc" },
       select: { id: true, name: true, isActive: true },
     }),
     prisma.package.findMany({
+      where: { organizationId },
       orderBy: { monthlyPrice: "asc" },
       select: {
         id: true,
@@ -296,7 +306,7 @@ export async function getSubscriberFormOptions(): Promise<{
       },
     }),
     prisma.companySetting.findUnique({
-      where: { id: "default" },
+      where: { organizationId },
       select: { currencySymbol: true },
     }),
   ]);

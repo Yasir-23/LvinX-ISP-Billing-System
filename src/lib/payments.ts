@@ -1,4 +1,4 @@
-import { BillStatus, PaymentMethod, Prisma } from "@prisma/client";
+import { BillStatus, PaymentMethod, Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { normalizePageSize } from "@/lib/subscribers";
 import type {
@@ -38,11 +38,12 @@ function toMoneyNumber(value: Prisma.Decimal | null | undefined): number {
  */
 export async function getNextReceiptSequence(
   tx: Prisma.TransactionClient,
+  organizationId: string,
   yearMonthCompact: string
 ): Promise<number> {
   const prefix = `RCP-${yearMonthCompact}-`;
   const existing = await tx.payment.findMany({
-    where: { receiptNumber: { startsWith: prefix } },
+    where: { organizationId, receiptNumber: { startsWith: prefix } },
     select: { receiptNumber: true },
   });
 
@@ -69,6 +70,7 @@ export function formatReceiptNumber(
  * and unpaid/partial payable bills for the Record Payment modal.
  */
 export async function getPayments(
+  organizationId: string,
   filters: PaymentFilters = {}
 ): Promise<PaginatedPaymentsResult> {
   const page = Math.max(1, filters.page ?? 1);
@@ -76,6 +78,7 @@ export async function getPayments(
   const search = filters.search?.trim();
 
   const where: Prisma.PaymentWhereInput = {
+    organizationId,
     ...(filters.method && filters.method !== "ALL"
       ? { paymentMethod: filters.method }
       : {}),
@@ -145,15 +148,20 @@ export async function getPayments(
         },
       }),
       prisma.companySetting.findUnique({
-        where: { id: "default" },
+        where: { organizationId },
         select: { currencySymbol: true },
       }),
       prisma.user.findMany({
+        where: {
+          organizationId,
+          role: { in: [Role.ADMIN, Role.CASHIER] },
+        },
         orderBy: [{ isActive: "desc" }, { fullName: "asc" }],
         select: { id: true, fullName: true, role: true, isActive: true },
       }),
       prisma.bill.findMany({
         where: {
+          organizationId,
           status: { in: [BillStatus.UNPAID, BillStatus.PARTIAL] },
         },
         orderBy: [{ createdAt: "desc" }, { billNumber: "desc" }],
@@ -243,46 +251,55 @@ export async function getPayments(
  * Fetches full receipt data for printable receipt rendering.
  */
 export async function getPaymentReceipt(
-  paymentId: string
+  paymentId: string,
+  options: { organizationId?: string | null; isSuperAdmin?: boolean } = {}
 ): Promise<PaymentReceiptData | null> {
-  const [payment, setting] = await Promise.all([
-    prisma.payment.findUnique({
-      where: { id: paymentId },
-      include: {
-        collectedBy: { select: { fullName: true } },
-        subscriber: {
-          select: {
-            id: true,
-            fullName: true,
-            phone: true,
-            pppoeUsername: true,
-            area: { select: { name: true } },
-            package: { select: { name: true, speedLabel: true } },
-          },
-        },
-        bill: {
-          select: {
-            id: true,
-            billNumber: true,
-            billType: true,
-            billingMonth: true,
-            description: true,
-            baseAmount: true,
-            extraCharges: true,
-            discount: true,
-            totalAmount: true,
-            paidAmount: true,
-            status: true,
-          },
+  if (!options.isSuperAdmin && !options.organizationId) {
+    return null;
+  }
+
+  const payment = await prisma.payment.findFirst({
+    where: {
+      id: paymentId,
+      ...(options.isSuperAdmin
+        ? {}
+        : { organizationId: options.organizationId! }),
+    },
+    include: {
+      collectedBy: { select: { fullName: true } },
+      subscriber: {
+        select: {
+          id: true,
+          fullName: true,
+          phone: true,
+          pppoeUsername: true,
+          area: { select: { name: true } },
+          package: { select: { name: true, speedLabel: true } },
         },
       },
-    }),
-    prisma.companySetting.findUnique({
-      where: { id: "default" },
-    }),
-  ]);
+      bill: {
+        select: {
+          id: true,
+          billNumber: true,
+          billType: true,
+          billingMonth: true,
+          description: true,
+          baseAmount: true,
+          extraCharges: true,
+          discount: true,
+          totalAmount: true,
+          paidAmount: true,
+          status: true,
+        },
+      },
+    },
+  });
 
   if (!payment) return null;
+
+  const setting = await prisma.companySetting.findUnique({
+    where: { organizationId: payment.organizationId },
+  });
 
   const remaining =
     payment.bill.status === BillStatus.VOID

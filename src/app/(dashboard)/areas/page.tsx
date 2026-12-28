@@ -1,19 +1,24 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { Role } from "@prisma/client";
 import { AreasManager } from "@/components/areas/AreasManager";
-import { requireRole } from "@/lib/auth-helpers";
+import { requireTenantAdmin, UnauthorizedError } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import type { AreaItem } from "@/types";
 
 async function AreasLoader() {
+  let organizationId: string;
   try {
-    await requireRole([Role.ADMIN]);
-  } catch {
+    const ctx = await requireTenantAdmin();
+    organizationId = ctx.organizationId;
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      redirect("/login");
+    }
     redirect("/");
   }
 
   const areas = await prisma.area.findMany({
+    where: { organizationId },
     orderBy: { name: "asc" },
     include: {
       _count: {

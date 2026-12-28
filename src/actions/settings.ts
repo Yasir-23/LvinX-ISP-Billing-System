@@ -1,9 +1,8 @@
 "use server";
 
-import { Role } from "@prisma/client";
 import { handleActionError, validationErrorResult } from "@/lib/action-utils";
 import { createAuditLog } from "@/lib/audit";
-import { requireRole } from "@/lib/auth-helpers";
+import { requireTenantAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { safeRevalidatePaths } from "@/lib/revalidate";
 import {
@@ -16,7 +15,7 @@ export async function updateCompanySettings(
   input: CompanySettingInput
 ): Promise<ActionResult<CompanySettingData>> {
   try {
-    const actor = await requireRole([Role.ADMIN]);
+    const { user: actor, organizationId } = await requireTenantAdmin();
     const parsed = companySettingSchema.safeParse(input);
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
@@ -28,7 +27,7 @@ export async function updateCompanySettings(
 
     const setting = await prisma.$transaction(async (tx) => {
       const saved = await tx.companySetting.upsert({
-        where: { id: "default" },
+        where: { organizationId },
         update: {
           ispName: parsed.data.ispName,
           phone,
@@ -37,7 +36,7 @@ export async function updateCompanySettings(
           receiptFooter,
         },
         create: {
-          id: "default",
+          organizationId,
           ispName: parsed.data.ispName,
           phone,
           address,
@@ -48,6 +47,7 @@ export async function updateCompanySettings(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "SETTINGS_UPDATED",
           entityType: "CompanySetting",
@@ -68,7 +68,6 @@ export async function updateCompanySettings(
       { path: "/" },
       { path: "/settings" },
       { path: "/packages" },
-      { path: "/login" },
     ]);
 
     return {

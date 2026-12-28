@@ -1,9 +1,8 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { Role } from "@prisma/client";
 import { AuditLogsManager } from "@/components/audit-logs/AuditLogsManager";
 import { getAuditLogs } from "@/lib/audit-logs";
-import { requireRole } from "@/lib/auth-helpers";
+import { requireTenantAdmin, UnauthorizedError } from "@/lib/auth-helpers";
 import { normalizePageSize } from "@/lib/subscribers";
 
 interface AuditLogsPageProps {
@@ -19,8 +18,11 @@ interface AuditLogsPageProps {
 
 async function AuditLogsLoader({ searchParams }: AuditLogsPageProps) {
   try {
-    await requireRole([Role.ADMIN]);
-  } catch {
+    await requireTenantAdmin();
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      redirect("/login");
+    }
     redirect("/");
   }
 

@@ -3,7 +3,7 @@
 import { BillStatus, Prisma, SubscriberStatus } from "@prisma/client";
 import { handleActionError, validationErrorResult } from "@/lib/action-utils";
 import { createAuditLog } from "@/lib/audit";
-import { requireAuth } from "@/lib/auth-helpers";
+import { requireTenantAuth } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { safeRevalidatePaths } from "@/lib/revalidate";
 import { serializeSubscriberRow } from "@/lib/subscribers";
@@ -23,19 +23,19 @@ export async function createSubscriber(
   input: SubscriberInput
 ): Promise<ActionResult<SubscriberListItem>> {
   try {
-    const actor = await requireAuth();
+    const { user: actor, organizationId } = await requireTenantAuth();
     const parsed = subscriberSchema.safeParse(input);
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
     }
 
     const [area, pkg] = await Promise.all([
-      prisma.area.findUnique({
-        where: { id: parsed.data.areaId },
+      prisma.area.findFirst({
+        where: { id: parsed.data.areaId, organizationId },
         select: { id: true, isActive: true },
       }),
-      prisma.package.findUnique({
-        where: { id: parsed.data.packageId },
+      prisma.package.findFirst({
+        where: { id: parsed.data.packageId, organizationId },
         select: { id: true, isActive: true },
       }),
     ]);
@@ -64,6 +64,7 @@ export async function createSubscriber(
     const createdSubscriber = await prisma.$transaction(async (tx) => {
       const created = await tx.subscriber.create({
         data: {
+          organizationId,
           fullName: parsed.data.fullName,
           phone: parsed.data.phone,
           cnicOrNationalId: emptyToNull(parsed.data.cnicOrNationalId),
@@ -86,6 +87,7 @@ export async function createSubscriber(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "SUBSCRIBER_CREATED",
           entityType: "Subscriber",
@@ -126,7 +128,7 @@ export async function updateSubscriber(
   input: SubscriberInput
 ): Promise<ActionResult<SubscriberListItem>> {
   try {
-    const actor = await requireAuth();
+    const { user: actor, organizationId } = await requireTenantAuth();
     if (!id) {
       return { success: false, error: "Subscriber ID is required." };
     }
@@ -137,7 +139,7 @@ export async function updateSubscriber(
     }
 
     const existing = await prisma.subscriber.findFirst({
-      where: { id, isDeleted: false },
+      where: { id, organizationId, isDeleted: false },
       select: { id: true, areaId: true, packageId: true },
     });
 
@@ -146,12 +148,12 @@ export async function updateSubscriber(
     }
 
     const [area, pkg] = await Promise.all([
-      prisma.area.findUnique({
-        where: { id: parsed.data.areaId },
+      prisma.area.findFirst({
+        where: { id: parsed.data.areaId, organizationId },
         select: { id: true, isActive: true },
       }),
-      prisma.package.findUnique({
-        where: { id: parsed.data.packageId },
+      prisma.package.findFirst({
+        where: { id: parsed.data.packageId, organizationId },
         select: { id: true, isActive: true },
       }),
     ]);
@@ -203,6 +205,7 @@ export async function updateSubscriber(
           package: { select: { name: true, speedLabel: true, monthlyPrice: true } },
           bills: {
             where: {
+              organizationId,
               status: { in: [BillStatus.UNPAID, BillStatus.PARTIAL] },
             },
             select: { totalAmount: true, paidAmount: true },
@@ -212,6 +215,7 @@ export async function updateSubscriber(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "SUBSCRIBER_UPDATED",
           entityType: "Subscriber",
@@ -261,14 +265,14 @@ export async function updateSubscriberStatus(
   status: SubscriberStatus
 ): Promise<ActionResult<SubscriberListItem>> {
   try {
-    const actor = await requireAuth();
+    const { user: actor, organizationId } = await requireTenantAuth();
     const parsed = updateSubscriberStatusSchema.safeParse({ id, status });
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
     }
 
     const existing = await prisma.subscriber.findFirst({
-      where: { id: parsed.data.id, isDeleted: false },
+      where: { id: parsed.data.id, organizationId, isDeleted: false },
       select: { id: true, status: true },
     });
 
@@ -285,6 +289,7 @@ export async function updateSubscriberStatus(
           package: { select: { name: true, speedLabel: true, monthlyPrice: true } },
           bills: {
             where: {
+              organizationId,
               status: { in: [BillStatus.UNPAID, BillStatus.PARTIAL] },
             },
             select: { totalAmount: true, paidAmount: true },
@@ -294,6 +299,7 @@ export async function updateSubscriberStatus(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "SUBSCRIBER_STATUS_UPDATED",
           entityType: "Subscriber",

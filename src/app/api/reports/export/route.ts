@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PaymentMethod, Role } from "@prisma/client";
 import { format } from "date-fns";
-import { requireAuth, UnauthorizedError } from "@/lib/auth-helpers";
+import {
+  ForbiddenError,
+  requireTenantAuth,
+  UnauthorizedError,
+} from "@/lib/auth-helpers";
 import { buildCsvString } from "@/lib/csv";
 import {
   getCollectionReport,
@@ -18,7 +22,7 @@ const VALID_METHODS = new Set<string>([
 
 export async function GET(request: NextRequest) {
   try {
-    const user = await requireAuth();
+    const { user, organizationId } = await requireTenantAuth();
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type");
 
@@ -38,7 +42,7 @@ export async function GET(request: NextRequest) {
             ? requestedCollector
             : undefined;
 
-      const report = await getCollectionReport({
+      const report = await getCollectionReport(organizationId, {
         startDate,
         endDate,
         collectedById,
@@ -87,7 +91,7 @@ export async function GET(request: NextRequest) {
       const rawMin = searchParams.get("minBalance");
       const parsedMin = rawMin ? Number.parseFloat(rawMin) : 0;
 
-      const report = await getDefaultersReport({
+      const report = await getDefaultersReport(organizationId, {
         areaId: rawArea !== "ALL" ? rawArea : undefined,
         minBalance: Number.isFinite(parsedMin) ? parsedMin : 0,
       });
@@ -127,7 +131,9 @@ export async function GET(request: NextRequest) {
 
     if (type === "monthly") {
       const billingMonth = searchParams.get("billingMonth") ?? undefined;
-      const report = await getMonthlyBillingSummary({ billingMonth });
+      const report = await getMonthlyBillingSummary(organizationId, {
+        billingMonth,
+      });
 
       const csv = buildCsvString(
         [
@@ -167,6 +173,9 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     if (error instanceof UnauthorizedError) {
       return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+    if (error instanceof ForbiddenError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
     }
     if (
       error &&

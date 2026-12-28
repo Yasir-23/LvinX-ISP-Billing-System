@@ -1,11 +1,12 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { PaymentMethod, Role } from "@prisma/client";
 import { format } from "date-fns";
 import {
   ReportsManager,
   type ReportTabKey,
 } from "@/components/reports/ReportsManager";
-import { requireAuth } from "@/lib/auth-helpers";
+import { requireTenantAuth, UnauthorizedError } from "@/lib/auth-helpers";
 import {
   getCollectionReport,
   getDefaultersReport,
@@ -39,7 +40,18 @@ const VALID_METHODS = new Set<string>([
 ]);
 
 async function ReportsLoader({ searchParams }: ReportsPageProps) {
-  const user = await requireAuth();
+  let user;
+  let organizationId: string;
+  try {
+    const ctx = await requireTenantAuth();
+    user = ctx.user;
+    organizationId = ctx.organizationId;
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      redirect("/login");
+    }
+    redirect("/super-admin");
+  }
   const resolved = await searchParams;
 
   const activeTab: ReportTabKey =
@@ -73,18 +85,18 @@ async function ReportsLoader({ searchParams }: ReportsPageProps) {
 
   const [filterOptions, collectionReport, defaultersReport, monthlySummary] =
     await Promise.all([
-      getReportFilterOptions(),
-      getCollectionReport({
+      getReportFilterOptions(organizationId),
+      getCollectionReport(organizationId, {
         startDate,
         endDate,
         collectedById,
         method,
       }),
-      getDefaultersReport({
+      getDefaultersReport(organizationId, {
         areaId: areaId !== "ALL" ? areaId : undefined,
         minBalance: Number.isFinite(parsedMinBalance) ? parsedMinBalance : 0,
       }),
-      getMonthlyBillingSummary({ billingMonth }),
+      getMonthlyBillingSummary(organizationId, { billingMonth }),
     ]);
 
   return (

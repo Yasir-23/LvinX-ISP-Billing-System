@@ -1,9 +1,9 @@
 "use server";
 
-import { Prisma, Role } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { handleActionError, validationErrorResult } from "@/lib/action-utils";
 import { createAuditLog } from "@/lib/audit";
-import { requireRole } from "@/lib/auth-helpers";
+import { requireTenantAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { safeRevalidatePaths } from "@/lib/revalidate";
 import {
@@ -36,7 +36,7 @@ export async function createPackage(
   input: PackageInput
 ): Promise<ActionResult<PackageItem>> {
   try {
-    const actor = await requireRole([Role.ADMIN]);
+    const { user: actor, organizationId } = await requireTenantAdmin();
     const parsed = packageSchema.safeParse(input);
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
@@ -48,6 +48,7 @@ export async function createPackage(
     const pkg = await prisma.$transaction(async (tx) => {
       const created = await tx.package.create({
         data: {
+          organizationId,
           name: parsed.data.name,
           speedLabel: parsed.data.speedLabel,
           monthlyPrice,
@@ -58,6 +59,7 @@ export async function createPackage(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "PACKAGE_CREATED",
           entityType: "Package",
@@ -87,7 +89,7 @@ export async function updatePackage(
   input: PackageInput
 ): Promise<ActionResult<PackageItem>> {
   try {
-    const actor = await requireRole([Role.ADMIN]);
+    const { user: actor, organizationId } = await requireTenantAdmin();
     if (!id) {
       return { success: false, error: "Package ID is required." };
     }
@@ -95,6 +97,14 @@ export async function updatePackage(
     const parsed = packageSchema.safeParse(input);
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
+    }
+
+    const existing = await prisma.package.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return { success: false, error: "Internet package not found." };
     }
 
     const monthlyPrice = new Prisma.Decimal(parsed.data.monthlyPrice.toFixed(2));
@@ -115,6 +125,7 @@ export async function updatePackage(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "PACKAGE_UPDATED",
           entityType: "Package",
@@ -143,12 +154,14 @@ export async function togglePackageStatus(
   id: string
 ): Promise<ActionResult<PackageItem>> {
   try {
-    const actor = await requireRole([Role.ADMIN]);
+    const { user: actor, organizationId } = await requireTenantAdmin();
     if (!id) {
       return { success: false, error: "Package ID is required." };
     }
 
-    const existing = await prisma.package.findUnique({ where: { id } });
+    const existing = await prisma.package.findFirst({
+      where: { id, organizationId },
+    });
     if (!existing) {
       return { success: false, error: "Internet package not found." };
     }
@@ -162,6 +175,7 @@ export async function togglePackageStatus(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: updated.isActive
             ? "PACKAGE_ACTIVATED"
@@ -187,13 +201,21 @@ export async function deletePackage(
   id: string
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    const actor = await requireRole([Role.ADMIN]);
+    const { user: actor, organizationId } = await requireTenantAdmin();
     if (!id) {
       return { success: false, error: "Package ID is required." };
     }
 
+    const existing = await prisma.package.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return { success: false, error: "Internet package not found." };
+    }
+
     const linkedSubscribers = await prisma.subscriber.count({
-      where: { packageId: id },
+      where: { packageId: id, organizationId },
     });
 
     if (linkedSubscribers > 0) {
@@ -210,6 +232,7 @@ export async function deletePackage(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "PACKAGE_DELETED",
           entityType: "Package",

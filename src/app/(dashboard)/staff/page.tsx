@@ -2,19 +2,29 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { StaffManager } from "@/components/staff/StaffManager";
-import { requireRole } from "@/lib/auth-helpers";
+import { requireTenantAdmin, UnauthorizedError } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import type { StaffItem } from "@/types";
 
 async function StaffLoader() {
-  let actor;
+  let actorId: string;
+  let organizationId: string;
   try {
-    actor = await requireRole([Role.ADMIN]);
-  } catch {
+    const ctx = await requireTenantAdmin();
+    actorId = ctx.user.id;
+    organizationId = ctx.organizationId;
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      redirect("/login");
+    }
     redirect("/");
   }
 
   const users = await prisma.user.findMany({
+    where: {
+      organizationId,
+      role: { in: [Role.ADMIN, Role.CASHIER] },
+    },
     orderBy: [{ role: "asc" }, { fullName: "asc" }],
     select: {
       id: true,
@@ -37,7 +47,7 @@ async function StaffLoader() {
     createdAt: user.createdAt.toISOString(),
   }));
 
-  return <StaffManager initialStaff={serialized} currentUserId={actor.id} />;
+  return <StaffManager initialStaff={serialized} currentUserId={actorId} />;
 }
 
 export default function StaffPage() {

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { PaymentMethod } from "@prisma/client";
 import { format } from "date-fns";
 import {
@@ -23,7 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { requireAuth } from "@/lib/auth-helpers";
+import { requireTenantAuth, UnauthorizedError } from "@/lib/auth-helpers";
 import { getDashboardKpis } from "@/lib/dashboard";
 import { cn } from "@/lib/utils";
 
@@ -49,8 +50,19 @@ function formatPaymentMethodLabel(method: PaymentMethod): string {
 }
 
 async function DashboardOverview() {
-  const user = await requireAuth();
-  const kpis = await getDashboardKpis(user.id);
+  let userId: string;
+  let organizationId: string;
+  try {
+    const ctx = await requireTenantAuth();
+    userId = ctx.user.id;
+    organizationId = ctx.organizationId;
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      redirect("/login");
+    }
+    redirect("/super-admin");
+  }
+  const kpis = await getDashboardKpis(organizationId, userId);
 
   return (
     <div className="space-y-6">

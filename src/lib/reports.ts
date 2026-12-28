@@ -1,4 +1,4 @@
-import { BillStatus, PaymentMethod, Prisma } from "@prisma/client";
+import { BillStatus, PaymentMethod, Prisma, Role } from "@prisma/client";
 import { endOfDay, format, isValid, parse, startOfDay } from "date-fns";
 import { prisma } from "@/lib/prisma";
 import type {
@@ -51,22 +51,29 @@ function parseDateFilter(
  * Fetches filter options shared across /reports tabs (currency, all areas including inactive,
  * all staff collectors including inactive, and distinct billing months).
  */
-export async function getReportFilterOptions(): Promise<ReportFilterOptions> {
+export async function getReportFilterOptions(
+  organizationId: string
+): Promise<ReportFilterOptions> {
   const [setting, areaRows, userRows, distinctMonthRows] = await Promise.all([
     prisma.companySetting.findUnique({
-      where: { id: "default" },
+      where: { organizationId },
       select: { currencySymbol: true },
     }),
     prisma.area.findMany({
+      where: { organizationId },
       orderBy: [{ isActive: "desc" }, { name: "asc" }],
       select: { id: true, name: true, isActive: true },
     }),
     prisma.user.findMany({
+      where: {
+        organizationId,
+        role: { in: [Role.ADMIN, Role.CASHIER] },
+      },
       orderBy: [{ isActive: "desc" }, { fullName: "asc" }],
       select: { id: true, fullName: true, role: true, isActive: true },
     }),
     prisma.bill.findMany({
-      where: { billingMonth: { not: null } },
+      where: { organizationId, billingMonth: { not: null } },
       distinct: ["billingMonth"],
       select: { billingMonth: true },
     }),
@@ -101,6 +108,7 @@ export async function getReportFilterOptions(): Promise<ReportFilterOptions> {
  * Daily / Date-Range Collection Report (always excludes voided payments).
  */
 export async function getCollectionReport(
+  organizationId: string,
   filters: CollectionReportFilters = {}
 ): Promise<CollectionReportResult> {
   const today = new Date();
@@ -117,6 +125,7 @@ export async function getCollectionReport(
       : parsedEnd.formatted;
 
   const where: Prisma.PaymentWhereInput = {
+    organizationId,
     isVoided: false,
     paidAt: { gte: rangeStart, lte: rangeEnd },
     ...(filters.collectedById && filters.collectedById !== "ALL"
@@ -147,7 +156,7 @@ export async function getCollectionReport(
       },
     }),
     prisma.companySetting.findUnique({
-      where: { id: "default" },
+      where: { organizationId },
       select: { currencySymbol: true },
     }),
   ]);
@@ -257,6 +266,7 @@ export async function getCollectionReport(
  * (always excludes VOID bills).
  */
 export async function getDefaultersReport(
+  organizationId: string,
   filters: DefaultersReportFilters = {}
 ): Promise<DefaultersReportResult> {
   const minBalance =
@@ -269,8 +279,10 @@ export async function getDefaultersReport(
   const [openBills, setting] = await Promise.all([
     prisma.bill.findMany({
       where: {
+        organizationId,
         status: { in: [BillStatus.UNPAID, BillStatus.PARTIAL] },
         subscriber: {
+          organizationId,
           isDeleted: false,
           ...(filters.areaId && filters.areaId !== "ALL"
             ? { areaId: filters.areaId }
@@ -296,7 +308,7 @@ export async function getDefaultersReport(
       },
     }),
     prisma.companySetting.findUnique({
-      where: { id: "default" },
+      where: { organizationId },
       select: { currencySymbol: true },
     }),
   ]);
@@ -384,6 +396,7 @@ export async function getDefaultersReport(
  * Monthly Billing Summary report grouped by Area (always excludes VOID bills).
  */
 export async function getMonthlyBillingSummary(
+  organizationId: string,
   filters: MonthlySummaryFilters = {}
 ): Promise<MonthlyBillingSummaryResult> {
   const billingMonth =
@@ -395,6 +408,7 @@ export async function getMonthlyBillingSummary(
   const [bills, setting] = await Promise.all([
     prisma.bill.findMany({
       where: {
+        organizationId,
         billingMonth,
         status: { not: BillStatus.VOID },
       },
@@ -410,7 +424,7 @@ export async function getMonthlyBillingSummary(
       },
     }),
     prisma.companySetting.findUnique({
-      where: { id: "default" },
+      where: { organizationId },
       select: { currencySymbol: true },
     }),
   ]);

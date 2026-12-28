@@ -1,9 +1,8 @@
 "use server";
 
-import { Role } from "@prisma/client";
 import { handleActionError, validationErrorResult } from "@/lib/action-utils";
 import { createAuditLog } from "@/lib/audit";
-import { requireRole } from "@/lib/auth-helpers";
+import { requireTenantAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { safeRevalidatePaths } from "@/lib/revalidate";
 import { areaSchema, type AreaInput } from "@/lib/validators/master-data";
@@ -31,7 +30,7 @@ export async function createArea(
   input: AreaInput
 ): Promise<ActionResult<AreaItem>> {
   try {
-    const actor = await requireRole([Role.ADMIN]);
+    const { user: actor, organizationId } = await requireTenantAdmin();
     const parsed = areaSchema.safeParse(input);
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
@@ -43,6 +42,7 @@ export async function createArea(
     const area = await prisma.$transaction(async (tx) => {
       const created = await tx.area.create({
         data: {
+          organizationId,
           name: parsed.data.name,
           description,
           isActive,
@@ -52,6 +52,7 @@ export async function createArea(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "AREA_CREATED",
           entityType: "Area",
@@ -76,7 +77,7 @@ export async function updateArea(
   input: AreaInput
 ): Promise<ActionResult<AreaItem>> {
   try {
-    const actor = await requireRole([Role.ADMIN]);
+    const { user: actor, organizationId } = await requireTenantAdmin();
     if (!id) {
       return { success: false, error: "Area ID is required." };
     }
@@ -84,6 +85,14 @@ export async function updateArea(
     const parsed = areaSchema.safeParse(input);
     if (!parsed.success) {
       return validationErrorResult(parsed.error);
+    }
+
+    const existing = await prisma.area.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return { success: false, error: "Area not found." };
     }
 
     const description = parsed.data.description?.trim() || null;
@@ -103,6 +112,7 @@ export async function updateArea(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "AREA_UPDATED",
           entityType: "Area",
@@ -126,13 +136,21 @@ export async function deleteArea(
   id: string
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    const actor = await requireRole([Role.ADMIN]);
+    const { user: actor, organizationId } = await requireTenantAdmin();
     if (!id) {
       return { success: false, error: "Area ID is required." };
     }
 
+    const existing = await prisma.area.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return { success: false, error: "Area not found." };
+    }
+
     const linkedSubscribers = await prisma.subscriber.count({
-      where: { areaId: id },
+      where: { areaId: id, organizationId },
     });
 
     if (linkedSubscribers > 0) {
@@ -149,6 +167,7 @@ export async function deleteArea(
 
       await createAuditLog(
         {
+          organizationId,
           actorId: actor.id,
           action: "AREA_DELETED",
           entityType: "Area",

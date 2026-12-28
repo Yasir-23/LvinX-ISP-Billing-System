@@ -104,6 +104,11 @@ export function StaffManager({
     event.preventDefault();
     setFormError(null);
 
+    if (editingStaff && editingStaff.role === "SUPER_ADMIN") {
+      setFormError("Super Admin accounts cannot be edited here.");
+      return;
+    }
+
     startTransition(async () => {
       const result = editingStaff
         ? await updateStaff({
@@ -112,7 +117,7 @@ export function StaffManager({
             email,
             phone,
             password,
-            role: editingStaff.role,
+            role: editingStaff.role === "ADMIN" ? "ADMIN" : "CASHIER",
             isActive: isActive === "true",
           })
         : await createStaff({

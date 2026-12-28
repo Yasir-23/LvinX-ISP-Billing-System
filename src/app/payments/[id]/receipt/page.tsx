@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { Role } from "@prisma/client";
 import { PrintableReceiptView } from "@/components/payments/PrintableReceiptView";
 import { requireAuth } from "@/lib/auth-helpers";
 import { getPaymentReceipt } from "@/lib/payments";
@@ -9,9 +10,17 @@ interface PaymentReceiptPageProps {
 }
 
 async function PaymentReceiptLoader({ params }: PaymentReceiptPageProps) {
-  await requireAuth();
+  let user;
+  try {
+    user = await requireAuth();
+  } catch {
+    redirect("/login");
+  }
   const { id } = await params;
-  const receipt = await getPaymentReceipt(id);
+  const receipt = await getPaymentReceipt(id, {
+    organizationId: user.organizationId,
+    isSuperAdmin: user.role === Role.SUPER_ADMIN,
+  });
 
   if (!receipt) {
     notFound();

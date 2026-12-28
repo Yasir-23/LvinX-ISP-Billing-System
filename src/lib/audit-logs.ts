@@ -1,5 +1,5 @@
 import { Prisma, Role } from "@prisma/client";
-import { requireRole } from "@/lib/auth-helpers";
+import { requireTenantAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { normalizePageSize } from "@/lib/subscribers";
 import type { AuditLogItem, SelectOptionItem } from "@/types";
@@ -25,18 +25,19 @@ export interface PaginatedAuditLogsResult {
 }
 
 /**
- * Fetches paginated system audit logs for ADMIN users only.
+ * Fetches paginated system audit logs strictly scoped to the caller's organization (ADMIN only).
  */
 export async function getAuditLogs(
   filters: AuditLogFilters = {}
 ): Promise<PaginatedAuditLogsResult> {
-  await requireRole([Role.ADMIN]);
+  const { organizationId } = await requireTenantAdmin();
 
   const page = Math.max(1, filters.page ?? 1);
   const pageSize = normalizePageSize(filters.pageSize);
   const search = filters.search?.trim();
 
   const where: Prisma.AuditLogWhereInput = {
+    organizationId,
     ...(filters.actorId && filters.actorId !== "ALL"
       ? { actorId: filters.actorId }
       : {}),
@@ -78,15 +79,21 @@ export async function getAuditLogs(
         },
       }),
       prisma.user.findMany({
+        where: {
+          organizationId,
+          role: { in: [Role.ADMIN, Role.CASHIER] },
+        },
         orderBy: [{ isActive: "desc" }, { fullName: "asc" }],
         select: { id: true, fullName: true, role: true, isActive: true },
       }),
       prisma.auditLog.findMany({
+        where: { organizationId },
         distinct: ["action"],
         orderBy: { action: "asc" },
         select: { action: true },
       }),
       prisma.auditLog.findMany({
+        where: { organizationId },
         distinct: ["entityType"],
         orderBy: { entityType: "asc" },
         select: { entityType: true },

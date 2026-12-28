@@ -1,7 +1,8 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import type { BillStatus } from "@prisma/client";
 import { BillsManager } from "@/components/bills/BillsManager";
-import { requireAuth } from "@/lib/auth-helpers";
+import { requireTenantAuth, UnauthorizedError } from "@/lib/auth-helpers";
 import { getBills } from "@/lib/bills";
 import { normalizePageSize } from "@/lib/subscribers";
 
@@ -19,7 +20,18 @@ interface BillsPageProps {
 const VALID_STATUSES = new Set<string>(["UNPAID", "PARTIAL", "PAID", "VOID"]);
 
 async function BillsLoader({ searchParams }: BillsPageProps) {
-  const user = await requireAuth();
+  let user;
+  let organizationId: string;
+  try {
+    const ctx = await requireTenantAuth();
+    user = ctx.user;
+    organizationId = ctx.organizationId;
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      redirect("/login");
+    }
+    redirect("/super-admin");
+  }
   const resolved = await searchParams;
 
   const search = resolved.search?.trim() ?? "";
@@ -36,7 +48,7 @@ async function BillsLoader({ searchParams }: BillsPageProps) {
     resolved.pageSize ? Number.parseInt(resolved.pageSize, 10) : undefined
   );
 
-  const data = await getBills({
+  const data = await getBills(organizationId, {
     search: search || undefined,
     billingMonth: billingMonth !== "ALL" ? billingMonth : undefined,
     status,
