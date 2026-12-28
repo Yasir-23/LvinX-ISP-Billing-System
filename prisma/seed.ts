@@ -1,6 +1,11 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, Role, SubscriberStatus } from "@prisma/client";
+import {
+  OrganizationStatus,
+  PrismaClient,
+  Role,
+  SubscriberStatus,
+} from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { Pool } from "pg";
 
@@ -12,11 +17,49 @@ const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
-  // 1. Singleton Company Settings
-  const companySetting = await prisma.companySetting.upsert({
-    where: { id: "default" },
+  // 1. Platform Super Admin (organizationId = null)
+  const superAdminPasswordHash = await bcrypt.hash("SuperAdmin@123", 10);
+
+  const superAdmin = await prisma.user.upsert({
+    where: { email: "superadmin@lvinx.local" },
     update: {
-      ispName: "FastNet ISP",
+      fullName: "Platform Super Admin",
+      phone: "03000000000",
+      passwordHash: superAdminPasswordHash,
+      role: Role.SUPER_ADMIN,
+      organizationId: null,
+      isActive: true,
+    },
+    create: {
+      fullName: "Platform Super Admin",
+      email: "superadmin@lvinx.local",
+      phone: "03000000000",
+      passwordHash: superAdminPasswordHash,
+      role: Role.SUPER_ADMIN,
+      organizationId: null,
+      isActive: true,
+    },
+  });
+
+  // 2. Demo Organization
+  const demoOrg = await prisma.organization.upsert({
+    where: { slug: "demo-isp" },
+    update: {
+      name: "Demo ISP",
+      status: OrganizationStatus.ACTIVE,
+    },
+    create: {
+      name: "Demo ISP",
+      slug: "demo-isp",
+      status: OrganizationStatus.ACTIVE,
+    },
+  });
+
+  // 3. Organization Company Settings
+  const companySetting = await prisma.companySetting.upsert({
+    where: { organizationId: demoOrg.id },
+    update: {
+      ispName: "Demo ISP",
       phone: "051-111-222-333",
       address: "Main Boulevard, Blue Area, Islamabad",
       currencySymbol: "PKR",
@@ -24,8 +67,8 @@ async function main() {
         "Thank you for your payment! For support, call 051-111-222-333.",
     },
     create: {
-      id: "default",
-      ispName: "FastNet ISP",
+      organizationId: demoOrg.id,
+      ispName: "Demo ISP",
       phone: "051-111-222-333",
       address: "Main Boulevard, Blue Area, Islamabad",
       currencySymbol: "PKR",
@@ -34,13 +77,14 @@ async function main() {
     },
   });
 
-  // 2. Staff Users (Admin & Cashier) with bcryptjs cost >= 10
+  // 4. Tenant Staff Users (Admin & Cashier) with bcryptjs cost >= 10
   const adminPasswordHash = await bcrypt.hash("Admin@123", 10);
   const cashierPasswordHash = await bcrypt.hash("Staff@123", 10);
 
   const adminUser = await prisma.user.upsert({
     where: { email: "admin@isp.local" },
     update: {
+      organizationId: demoOrg.id,
       fullName: "System Admin",
       phone: "03001111111",
       passwordHash: adminPasswordHash,
@@ -48,6 +92,7 @@ async function main() {
       isActive: true,
     },
     create: {
+      organizationId: demoOrg.id,
       fullName: "System Admin",
       email: "admin@isp.local",
       phone: "03001111111",
@@ -60,6 +105,7 @@ async function main() {
   const cashierUser = await prisma.user.upsert({
     where: { email: "ejaz@isp.local" },
     update: {
+      organizationId: demoOrg.id,
       fullName: "Ejaz",
       phone: "03002222222",
       passwordHash: cashierPasswordHash,
@@ -67,6 +113,7 @@ async function main() {
       isActive: true,
     },
     create: {
+      organizationId: demoOrg.id,
       fullName: "Ejaz",
       email: "ejaz@isp.local",
       phone: "03002222222",
@@ -76,14 +123,20 @@ async function main() {
     },
   });
 
-  // 3. Areas / Zones (3 records)
+  // 5. Areas / Zones (3 records for demo-isp)
   const sectorG11 = await prisma.area.upsert({
-    where: { name: "Sector G-11" },
+    where: {
+      organizationId_name: {
+        organizationId: demoOrg.id,
+        name: "Sector G-11",
+      },
+    },
     update: {
       description: "Residential & commercial zone G-11",
       isActive: true,
     },
     create: {
+      organizationId: demoOrg.id,
       name: "Sector G-11",
       description: "Residential & commercial zone G-11",
       isActive: true,
@@ -91,12 +144,18 @@ async function main() {
   });
 
   const sectorF10 = await prisma.area.upsert({
-    where: { name: "Sector F-10" },
+    where: {
+      organizationId_name: {
+        organizationId: demoOrg.id,
+        name: "Sector F-10",
+      },
+    },
     update: {
       description: "Residential sector F-10",
       isActive: true,
     },
     create: {
+      organizationId: demoOrg.id,
       name: "Sector F-10",
       description: "Residential sector F-10",
       isActive: true,
@@ -104,27 +163,39 @@ async function main() {
   });
 
   const mainMarket = await prisma.area.upsert({
-    where: { name: "Main Market" },
+    where: {
+      organizationId_name: {
+        organizationId: demoOrg.id,
+        name: "Main Market",
+      },
+    },
     update: {
       description: "Commercial hub & plazas",
       isActive: true,
     },
     create: {
+      organizationId: demoOrg.id,
       name: "Main Market",
       description: "Commercial hub & plazas",
       isActive: true,
     },
   });
 
-  // 4. Internet Packages (3 records)
+  // 6. Internet Packages (3 records for demo-isp)
   const pkg10 = await prisma.package.upsert({
-    where: { name: "10 Mbps Home" },
+    where: {
+      organizationId_name: {
+        organizationId: demoOrg.id,
+        name: "10 Mbps Home",
+      },
+    },
     update: {
       speedLabel: "10 Mbps",
       monthlyPrice: "1500.00",
       isActive: true,
     },
     create: {
+      organizationId: demoOrg.id,
       name: "10 Mbps Home",
       speedLabel: "10 Mbps",
       monthlyPrice: "1500.00",
@@ -133,13 +204,19 @@ async function main() {
   });
 
   const pkg25 = await prisma.package.upsert({
-    where: { name: "25 Mbps Fiber" },
+    where: {
+      organizationId_name: {
+        organizationId: demoOrg.id,
+        name: "25 Mbps Fiber",
+      },
+    },
     update: {
       speedLabel: "25 Mbps",
       monthlyPrice: "3000.00",
       isActive: true,
     },
     create: {
+      organizationId: demoOrg.id,
       name: "25 Mbps Fiber",
       speedLabel: "25 Mbps",
       monthlyPrice: "3000.00",
@@ -148,13 +225,19 @@ async function main() {
   });
 
   const pkg50 = await prisma.package.upsert({
-    where: { name: "50 Mbps Pro" },
+    where: {
+      organizationId_name: {
+        organizationId: demoOrg.id,
+        name: "50 Mbps Pro",
+      },
+    },
     update: {
       speedLabel: "50 Mbps",
       monthlyPrice: "5000.00",
       isActive: true,
     },
     create: {
+      organizationId: demoOrg.id,
       name: "50 Mbps Pro",
       speedLabel: "50 Mbps",
       monthlyPrice: "5000.00",
@@ -162,9 +245,10 @@ async function main() {
     },
   });
 
-  // 5. Sample Subscribers (4 records)
+  // 7. Sample Subscribers (4 records for demo-isp)
   const subscribersData = [
     {
+      organizationId: demoOrg.id,
       fullName: "Tariq Mahmood",
       phone: "03111001001",
       cnicOrNationalId: "61101-1234567-1",
@@ -180,6 +264,7 @@ async function main() {
       notes: "Primary fiber line",
     },
     {
+      organizationId: demoOrg.id,
       fullName: "Ayesha Khan",
       phone: "03111001002",
       cnicOrNationalId: "61101-2345678-2",
@@ -195,6 +280,7 @@ async function main() {
       notes: null,
     },
     {
+      organizationId: demoOrg.id,
       fullName: "Bilal Raza",
       phone: "03111001003",
       cnicOrNationalId: "61101-3456789-3",
@@ -210,6 +296,7 @@ async function main() {
       notes: "Corporate discount applied",
     },
     {
+      organizationId: demoOrg.id,
       fullName: "Kamran Siddiqui",
       phone: "03111001004",
       cnicOrNationalId: null,
@@ -228,15 +315,22 @@ async function main() {
 
   for (const sub of subscribersData) {
     await prisma.subscriber.upsert({
-      where: { pppoeUsername: sub.pppoeUsername },
+      where: {
+        organizationId_pppoeUsername: {
+          organizationId: demoOrg.id,
+          pppoeUsername: sub.pppoeUsername,
+        },
+      },
       update: sub,
       create: sub,
     });
   }
 
   console.log("Seed completed successfully:", {
+    superAdmin: superAdmin.email,
+    organization: { id: demoOrg.id, slug: demoOrg.slug },
     companySetting: companySetting.id,
-    users: [adminUser.email, cashierUser.email],
+    users: [superAdmin.email, adminUser.email, cashierUser.email],
     areasCount: 3,
     packagesCount: 3,
     subscribersCount: subscribersData.length,
