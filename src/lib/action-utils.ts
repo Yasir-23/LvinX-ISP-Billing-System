@@ -63,6 +63,13 @@ export function handleActionError(
           fieldErrors: { phone: ["This phone number is already in use."] },
         };
       }
+      if (targetStr.includes("slug")) {
+        return {
+          success: false,
+          error: "An organization with this slug already exists.",
+          fieldErrors: { slug: ["This slug is already in use."] },
+        };
+      }
       if (targetStr.includes("name")) {
         return {
           success: false,

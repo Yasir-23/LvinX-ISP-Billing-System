@@ -1,8 +1,63 @@
-import type { Role } from "@prisma/client";
+import type { OrganizationStatus, Role } from "@prisma/client";
 
 export type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string; fieldErrors?: Record<string, string[]> };
+
+export interface OrganizationListItem {
+  id: string;
+  name: string;
+  slug: string;
+  status: OrganizationStatus;
+  currencySymbol: string;
+  adminCount: number;
+  cashierCount: number;
+  subscriberCount: number;
+  totalBilled: number;
+  totalCollected: number;
+  createdAt: string;
+}
+
+export interface PlatformOverviewData {
+  kpis: {
+    totalOrganizations: number;
+    activeOrganizations: number;
+    totalSubscribers: number;
+    totalRevenueCollected: number;
+  };
+  organizations: OrganizationListItem[];
+}
+
+export interface OrganizationUserItem {
+  id: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  role: Role;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface OrganizationDetailData {
+  organization: {
+    id: string;
+    name: string;
+    slug: string;
+    status: OrganizationStatus;
+    createdAt: string;
+    updatedAt: string;
+  };
+  setting: CompanySettingData | null;
+  summary: {
+    totalSubscribers: number;
+    activeSubscribers: number;
+    unpaidBillsCount: number;
+    unpaidAmount: number;
+    totalCollected: number;
+    currencySymbol: string;
+  };
+  users: OrganizationUserItem[];
+}
 
 export interface AreaItem {
   id: string;

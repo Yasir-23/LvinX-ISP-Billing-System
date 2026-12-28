@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import type { Role } from "@prisma/client";
 import {
   BarChart3,
+  Building2,
   CreditCard,
   FileText,
   LayoutDashboard,
@@ -64,6 +65,19 @@ const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
+const SUPER_ADMIN_SECTIONS: NavSection[] = [
+  {
+    title: "PLATFORM",
+    items: [
+      {
+        label: "Organizations / ISPs",
+        href: "/super-admin",
+        icon: Building2,
+      },
+    ],
+  },
+];
+
 interface SidebarProps {
   ispName: string;
   role: Role;
@@ -85,15 +99,16 @@ function SidebarContent({
   onClose?: () => void;
 }) {
   const pathname = usePathname();
-  const visibleSections = NAV_SECTIONS.filter(
-    (section) => !section.adminOnly || role === "ADMIN"
-  );
+  const isSuperAdmin = role === "SUPER_ADMIN";
+  const visibleSections = isSuperAdmin
+    ? SUPER_ADMIN_SECTIONS
+    : NAV_SECTIONS.filter((section) => !section.adminOnly || role === "ADMIN");
 
   return (
     <div className="flex h-full flex-col bg-slate-900 text-slate-300">
       <div className="flex h-16 items-center justify-between border-b border-slate-800 px-5">
         <Link
-          href="/"
+          href={isSuperAdmin ? "/super-admin" : "/"}
           onClick={onNavigate}
           className="flex min-w-0 items-center gap-2.5"
         >
@@ -105,7 +120,7 @@ function SidebarContent({
               {ispName}
             </p>
             <p className="truncate text-[11px] text-slate-400">
-              Billing &amp; Recovery
+              {isSuperAdmin ? "Platform Control" : "Billing & Recovery"}
             </p>
           </div>
         </Link>
@@ -163,7 +178,7 @@ function SidebarContent({
       </nav>
 
       <div className="border-t border-slate-800 px-5 py-3 text-xs text-slate-500">
-        ISP Billing Portal
+        {isSuperAdmin ? "Platform Administration" : "ISP Billing Portal"}
       </div>
     </div>
   );

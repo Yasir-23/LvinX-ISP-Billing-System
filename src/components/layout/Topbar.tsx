@@ -10,6 +10,12 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const ROUTE_TITLES: Array<{ prefix: string; title: string; group: string }> = [
+  {
+    prefix: "/super-admin/organizations",
+    title: "ISP Organization Details",
+    group: "Platform",
+  },
+  { prefix: "/super-admin", title: "Organizations & ISPs", group: "Platform" },
   { prefix: "/subscribers", title: "Subscriber Directory", group: "Main" },
   { prefix: "/bills", title: "Bills & Bulk Generation", group: "Billing" },
   { prefix: "/payments", title: "Payment History", group: "Billing" },
@@ -54,9 +60,14 @@ export function Topbar({ userName, userRole, onOpenMobile }: TopbarProps) {
   };
 
   const roleBadgeClass =
-    userRole === "ADMIN"
-      ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
-      : "bg-sky-50 text-sky-700 border border-sky-200";
+    userRole === "SUPER_ADMIN"
+      ? "bg-purple-50 text-purple-700 border border-purple-200"
+      : userRole === "ADMIN"
+        ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+        : "bg-sky-50 text-sky-700 border border-sky-200";
+
+  const roleLabel =
+    userRole === "SUPER_ADMIN" ? "SUPER ADMIN" : userRole;
 
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 md:px-6">
@@ -95,7 +106,7 @@ export function Topbar({ userName, userRole, onOpenMobile }: TopbarProps) {
               roleBadgeClass
             )}
           >
-            {userRole}
+            {roleLabel}
           </span>
         </div>
 
