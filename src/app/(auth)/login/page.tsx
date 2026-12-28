@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { LoginForm } from "@/components/auth/LoginForm";
-import { prisma } from "@/lib/prisma";
+
+const PLATFORM_BRAND_NAME = "LvinX ISP Billing";
 
 async function LoginCardLoader({
   searchParams,
@@ -11,20 +12,7 @@ async function LoginCardLoader({
   await connection();
   const resolved = await searchParams;
 
-  let ispName = process.env.NEXT_PUBLIC_APP_NAME || "ISP Billing Portal";
-  try {
-    const setting = await prisma.companySetting.findUnique({
-      where: { id: "default" },
-      select: { ispName: true },
-    });
-    if (setting?.ispName) {
-      ispName = setting.ispName;
-    }
-  } catch {
-    // Fallback to configured app name if settings are unavailable
-  }
-
-  return <LoginForm ispName={ispName} reason={resolved.reason} />;
+  return <LoginForm ispName={PLATFORM_BRAND_NAME} reason={resolved.reason} />;
 }
 
 function LoginCardFallback() {

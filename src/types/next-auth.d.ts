@@ -9,6 +9,8 @@ declare module "next-auth" {
       email: string | null;
       phone: string | null;
       role: Role;
+      organizationId: string | null;
+      organizationName: string | null;
     } & Omit<DefaultSession["user"], "id" | "name" | "email">;
   }
 
@@ -18,6 +20,8 @@ declare module "next-auth" {
     email?: string | null;
     phone?: string | null;
     role: Role;
+    organizationId: string | null;
+    organizationName: string | null;
   }
 }
 
@@ -26,5 +30,7 @@ declare module "@auth/core/jwt" {
     id?: string;
     phone?: string | null;
     role?: Role;
+    organizationId?: string | null;
+    organizationName?: string | null;
   }
 }

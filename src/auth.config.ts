@@ -12,8 +12,42 @@ export const ADMIN_ONLY_ROUTES = [
   "/packages",
 ] as const;
 
+/**
+ * Super-Admin-only route prefixes.
+ */
+export const SUPER_ADMIN_ONLY_ROUTES = ["/super-admin"] as const;
+
+/**
+ * Tenant operational and admin routes (plus "/") that SUPER_ADMIN is redirected away from.
+ */
+export const TENANT_ROUTES = [
+  "/subscribers",
+  "/bills",
+  "/payments",
+  "/reports",
+  "/areas",
+  "/packages",
+  "/staff",
+  "/settings",
+  "/audit-logs",
+  "/receipts",
+] as const;
+
 export function isAdminOnlyRoute(pathname: string): boolean {
   return ADMIN_ONLY_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`)
+  );
+}
+
+export function isSuperAdminRoute(pathname: string): boolean {
+  return SUPER_ADMIN_ONLY_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`)
+  );
+}
+
+export function isTenantRoute(pathname: string): boolean {
+  if (pathname === "/") return true;
+  return TENANT_ROUTES.some(
     (route) => pathname === route || pathname.startsWith(`${route}/`)
   );
 }
@@ -42,6 +76,8 @@ export const authConfig = {
         token.email = user.email ?? null;
         token.phone = user.phone ?? null;
         token.role = user.role;
+        token.organizationId = user.organizationId ?? null;
+        token.organizationName = user.organizationName ?? null;
       }
       return token;
     },
@@ -52,6 +88,10 @@ export const authConfig = {
         session.user.email = typeof token.email === "string" ? token.email : "";
         session.user.phone = (token.phone as string | null) ?? null;
         session.user.role = token.role as Role;
+        session.user.organizationId =
+          (token.organizationId as string | null) ?? null;
+        session.user.organizationName =
+          (token.organizationName as string | null) ?? null;
       }
       return session;
     },

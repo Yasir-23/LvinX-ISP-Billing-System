@@ -1,18 +1,24 @@
 import { NextResponse } from "next/server";
 import NextAuth from "next-auth";
-import { authConfig, isAdminOnlyRoute } from "@/auth.config";
+import {
+  authConfig,
+  isAdminOnlyRoute,
+  isSuperAdminRoute,
+  isTenantRoute,
+} from "@/auth.config";
 
 const { auth } = NextAuth(authConfig);
 
 /**
- * Next.js 16 Proxy for route authentication and role-based access redirects.
- * Note: Server Actions and Route Handlers still enforce requireAuth/requireRole independently.
+ * Next.js 16 Proxy for route authentication and 3-tier role-based redirects.
+ * Note: Server Actions and Route Handlers still enforce auth/tenant helpers independently.
  */
 export const proxy = auth((req) => {
   const { nextUrl } = req;
   const pathname = nextUrl.pathname;
   const session = req.auth;
   const isLoggedIn = Boolean(session?.user);
+  const role = session?.user?.role;
 
   // Always allow Auth.js API endpoints
   if (pathname.startsWith("/api/auth")) {
@@ -27,10 +33,11 @@ export const proxy = auth((req) => {
     return NextResponse.next();
   }
 
-  // Redirect authenticated staff away from /login
+  // Redirect authenticated users away from /login based on role
   if (pathname === "/login") {
     if (isLoggedIn) {
-      return NextResponse.redirect(new URL("/", nextUrl));
+      const target = role === "SUPER_ADMIN" ? "/super-admin" : "/";
+      return NextResponse.redirect(new URL(target, nextUrl));
     }
     return NextResponse.next();
   }
@@ -40,8 +47,21 @@ export const proxy = auth((req) => {
     return NextResponse.redirect(new URL("/login", nextUrl));
   }
 
-  // Restrict Admin-only routes from CASHIER users
-  if (isAdminOnlyRoute(pathname) && session?.user?.role !== "ADMIN") {
+  // /super-admin and /super-admin/* are strictly for SUPER_ADMIN
+  if (isSuperAdminRoute(pathname)) {
+    if (role !== "SUPER_ADMIN") {
+      return NextResponse.redirect(new URL("/", nextUrl));
+    }
+    return NextResponse.next();
+  }
+
+  // Redirect SUPER_ADMIN away from "/" and tenant routes into /super-admin
+  if (role === "SUPER_ADMIN" && isTenantRoute(pathname)) {
+    return NextResponse.redirect(new URL("/super-admin", nextUrl));
+  }
+
+  // Restrict tenant Admin-only routes from CASHIER users
+  if (isAdminOnlyRoute(pathname) && role !== "ADMIN") {
     return NextResponse.redirect(new URL("/", nextUrl));
   }
 

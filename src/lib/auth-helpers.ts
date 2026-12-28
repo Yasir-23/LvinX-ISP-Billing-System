@@ -1,10 +1,24 @@
-import type { Role } from "@prisma/client";
+import { OrganizationStatus, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { auth } from "@/auth";
-import { ADMIN_ONLY_ROUTES, isAdminOnlyRoute } from "@/auth.config";
+import {
+  ADMIN_ONLY_ROUTES,
+  SUPER_ADMIN_ONLY_ROUTES,
+  TENANT_ROUTES,
+  isAdminOnlyRoute,
+  isSuperAdminRoute,
+  isTenantRoute,
+} from "@/auth.config";
 import { prisma } from "@/lib/prisma";
 
-export { ADMIN_ONLY_ROUTES, isAdminOnlyRoute };
+export {
+  ADMIN_ONLY_ROUTES,
+  SUPER_ADMIN_ONLY_ROUTES,
+  TENANT_ROUTES,
+  isAdminOnlyRoute,
+  isSuperAdminRoute,
+  isTenantRoute,
+};
 
 export interface AuthenticatedUser {
   id: string;
@@ -12,6 +26,13 @@ export interface AuthenticatedUser {
   email: string | null;
   phone: string | null;
   role: Role;
+  organizationId: string | null;
+  organizationName: string | null;
+}
+
+export interface TenantAuthContext {
+  user: AuthenticatedUser;
+  organizationId: string;
 }
 
 export class UnauthorizedError extends Error {
@@ -39,7 +60,7 @@ export function normalizeLoginIdentifier(identifier: string): string {
 
 /**
  * Verifies a staff member's email or phone identifier and password against PostgreSQL.
- * Returns the authenticated user payload or null if invalid or inactive.
+ * Enforces active organization status for non-SUPER_ADMIN users.
  */
 export async function verifyCredentials(
   identifier: string,
@@ -58,9 +79,26 @@ export async function verifyCredentials(
     where: {
       OR: [{ email: normalized }, { phone: normalized }],
     },
+    include: {
+      organization: {
+        select: {
+          id: true,
+          name: true,
+          status: true,
+        },
+      },
+    },
   });
 
   if (!user || !user.isActive) {
+    return null;
+  }
+
+  if (
+    user.role !== Role.SUPER_ADMIN &&
+    (!user.organizationId ||
+      user.organization?.status !== OrganizationStatus.ACTIVE)
+  ) {
     return null;
   }
 
@@ -75,11 +113,18 @@ export async function verifyCredentials(
     email: user.email,
     phone: user.phone,
     role: user.role,
+    organizationId:
+      user.role === Role.SUPER_ADMIN ? null : (user.organizationId ?? null),
+    organizationName:
+      user.role === Role.SUPER_ADMIN
+        ? null
+        : (user.organization?.name ?? null),
   };
 }
 
 /**
- * Ensures an active authenticated staff session exists and the user remains active in DB.
+ * Ensures an active authenticated staff session exists, user remains active in DB,
+ * and non-SUPER_ADMIN users belong to an ACTIVE organization.
  */
 export async function requireAuth(): Promise<AuthenticatedUser> {
   const session = await auth();
@@ -96,6 +141,14 @@ export async function requireAuth(): Promise<AuthenticatedUser> {
       phone: true,
       role: true,
       isActive: true,
+      organizationId: true,
+      organization: {
+        select: {
+          id: true,
+          name: true,
+          status: true,
+        },
+      },
     },
   });
 
@@ -105,12 +158,30 @@ export async function requireAuth(): Promise<AuthenticatedUser> {
     );
   }
 
+  if (
+    dbUser.role !== Role.SUPER_ADMIN &&
+    (!dbUser.organizationId ||
+      dbUser.organization?.status !== OrganizationStatus.ACTIVE)
+  ) {
+    throw new UnauthorizedError(
+      "Unauthorized: Organization is inactive or suspended."
+    );
+  }
+
   return {
     id: dbUser.id,
     name: dbUser.fullName,
     email: dbUser.email,
     phone: dbUser.phone,
     role: dbUser.role,
+    organizationId:
+      dbUser.role === Role.SUPER_ADMIN
+        ? null
+        : (dbUser.organizationId ?? null),
+    organizationName:
+      dbUser.role === Role.SUPER_ADMIN
+        ? null
+        : (dbUser.organization?.name ?? null),
   };
 }
 
@@ -125,4 +196,44 @@ export async function requireRole(
     throw new ForbiddenError();
   }
   return user;
+}
+
+/**
+ * Ensures the caller is an authenticated platform SUPER_ADMIN.
+ */
+export async function requireSuperAdmin(): Promise<AuthenticatedUser> {
+  const user = await requireAuth();
+  if (user.role !== Role.SUPER_ADMIN) {
+    throw new ForbiddenError("Forbidden: Super Admin access required.");
+  }
+  return user;
+}
+
+/**
+ * Ensures the caller is an authenticated tenant user (ADMIN or CASHIER)
+ * belonging to an ACTIVE organization.
+ */
+export async function requireTenantAuth(): Promise<TenantAuthContext> {
+  const user = await requireAuth();
+  if (
+    (user.role !== Role.ADMIN && user.role !== Role.CASHIER) ||
+    !user.organizationId
+  ) {
+    throw new ForbiddenError("Forbidden: Tenant staff access required.");
+  }
+  return {
+    user,
+    organizationId: user.organizationId,
+  };
+}
+
+/**
+ * Ensures the caller is an authenticated tenant ADMIN belonging to an ACTIVE organization.
+ */
+export async function requireTenantAdmin(): Promise<TenantAuthContext> {
+  const context = await requireTenantAuth();
+  if (context.user.role !== Role.ADMIN) {
+    throw new ForbiddenError("Forbidden: Organization Admin access required.");
+  }
+  return context;
 }
