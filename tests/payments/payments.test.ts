@@ -19,6 +19,8 @@ import { recordPayment, voidPayment } from "@/actions/payments";
 import { getPaymentReceipt, getPayments } from "@/lib/payments";
 
 let testStartTime: Date;
+let demoOrgId: string;
+let demoOrgName: string;
 const createdSubscriberIds: string[] = [];
 const createdBillIds: string[] = [];
 
@@ -28,6 +30,7 @@ function setSessionUser(user: {
   email: string | null;
   phone: string | null;
   role: Role;
+  organizationId: string | null;
 }) {
   mockAuth.mockResolvedValue({
     user: {
@@ -36,12 +39,19 @@ function setSessionUser(user: {
       email: user.email ?? "",
       phone: user.phone,
       role: user.role,
+      organizationId: user.organizationId,
+      organizationName: demoOrgName,
     },
   });
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   testStartTime = new Date();
+  const demoOrg = await prisma.organization.findUniqueOrThrow({
+    where: { slug: "demo-isp" },
+  });
+  demoOrgId = demoOrg.id;
+  demoOrgName = demoOrg.name;
 });
 
 afterAll(async () => {
@@ -75,20 +85,21 @@ afterAll(async () => {
 describe("Phase 8 Payments, Receipts & Voiding", () => {
   it("records full payment UNPAID -> PAID and attributes collectedById for CASHIER and ADMIN", async () => {
     const cashier = await prisma.user.findFirstOrThrow({
-      where: { role: Role.CASHIER, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.CASHIER, isActive: true },
     });
     const admin = await prisma.user.findFirstOrThrow({
-      where: { role: Role.ADMIN, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.ADMIN, isActive: true },
     });
     const area = await prisma.area.findFirstOrThrow({
-      where: { isActive: true },
+      where: { organizationId: demoOrgId, isActive: true },
     });
     const pkg = await prisma.package.findFirstOrThrow({
-      where: { isActive: true },
+      where: { organizationId: demoOrgId, isActive: true },
     });
 
     const sub = await prisma.subscriber.create({
       data: {
+        organizationId: demoOrgId,
         fullName: "Phase8 Payment Test Sub",
         phone: "03008881111",
         areaId: area.id,
@@ -100,6 +111,7 @@ describe("Phase 8 Payments, Receipts & Voiding", () => {
 
     const bill1 = await prisma.bill.create({
       data: {
+        organizationId: demoOrgId,
         billNumber: "INV-209906-0001",
         subscriberId: sub.id,
         billType: BillType.MONTHLY,
@@ -116,6 +128,7 @@ describe("Phase 8 Payments, Receipts & Voiding", () => {
 
     const bill2 = await prisma.bill.create({
       data: {
+        organizationId: demoOrgId,
         billNumber: "INV-209907-0001",
         subscriberId: sub.id,
         billType: BillType.MONTHLY,
@@ -163,7 +176,9 @@ describe("Phase 8 Payments, Receipts & Voiding", () => {
     });
     expect(dbPay2.collectedById).toBe(admin.id);
 
-    const receipt = await getPaymentReceipt(adminPayment.data.id);
+    const receipt = await getPaymentReceipt(adminPayment.data.id, {
+      organizationId: demoOrgId,
+    });
     expect(receipt).not.toBeNull();
     expect(receipt?.payment.collectedByName).toBe(admin.fullName);
     expect(receipt?.bill.status).toBe(BillStatus.PAID);
@@ -172,17 +187,18 @@ describe("Phase 8 Payments, Receipts & Voiding", () => {
 
   it("handles partial payments UNPAID -> PARTIAL -> PAID and rejects overpayment and VOID bills", async () => {
     const cashier = await prisma.user.findFirstOrThrow({
-      where: { role: Role.CASHIER, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.CASHIER, isActive: true },
     });
     const admin = await prisma.user.findFirstOrThrow({
-      where: { role: Role.ADMIN, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.ADMIN, isActive: true },
     });
     const sub = await prisma.subscriber.findFirstOrThrow({
-      where: { phone: "03008881111" },
+      where: { organizationId: demoOrgId, phone: "03008881111" },
     });
 
     const partialBill = await prisma.bill.create({
       data: {
+        organizationId: demoOrgId,
         billNumber: "INV-209908-0001",
         subscriberId: sub.id,
         billType: BillType.AD_HOC,
@@ -198,6 +214,7 @@ describe("Phase 8 Payments, Receipts & Voiding", () => {
 
     const voidBillRecord = await prisma.bill.create({
       data: {
+        organizationId: demoOrgId,
         billNumber: "INV-209908-0002",
         subscriberId: sub.id,
         billType: BillType.AD_HOC,
@@ -266,14 +283,19 @@ describe("Phase 8 Payments, Receipts & Voiding", () => {
 
   it("blocks voidPayment for CASHIER, allows ADMIN voiding, and reverts bill status accurately", async () => {
     const cashier = await prisma.user.findFirstOrThrow({
-      where: { role: Role.CASHIER, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.CASHIER, isActive: true },
     });
     const admin = await prisma.user.findFirstOrThrow({
-      where: { role: Role.ADMIN, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.ADMIN, isActive: true },
     });
 
     const partialBill = await prisma.bill.findUniqueOrThrow({
-      where: { billNumber: "INV-209908-0001" },
+      where: {
+        organizationId_billNumber: {
+          organizationId: demoOrgId,
+          billNumber: "INV-209908-0001",
+        },
+      },
     });
 
     const activePayments = await prisma.payment.findMany({
@@ -324,7 +346,7 @@ describe("Phase 8 Payments, Receipts & Voiding", () => {
     expect(afterSecondVoid.status).toBe(BillStatus.UNPAID);
 
     // Verify getPayments filters work cleanly
-    const voidedList = await getPayments({
+    const voidedList = await getPayments(demoOrgId, {
       search: "03008881111",
       status: "VOIDED",
     });

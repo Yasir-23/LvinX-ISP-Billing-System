@@ -34,6 +34,9 @@ afterAll(async () => {
 
 describe("getDashboardKpis()", () => {
   it("returns accurate baseline KPIs matching live database state", async () => {
+    const demoOrg = await prisma.organization.findUniqueOrThrow({
+      where: { slug: "demo-isp" },
+    });
     const admin = await prisma.user.findUniqueOrThrow({
       where: { email: "admin@isp.local" },
     });
@@ -49,20 +52,39 @@ describe("getDashboardKpis()", () => {
       openBills,
     ] = await Promise.all([
       prisma.subscriber.count({
-        where: { isDeleted: false, status: "ACTIVE" },
+        where: {
+          organizationId: demoOrg.id,
+          isDeleted: false,
+          status: "ACTIVE",
+        },
       }),
       prisma.subscriber.count({
-        where: { isDeleted: false, status: "SUSPENDED" },
+        where: {
+          organizationId: demoOrg.id,
+          isDeleted: false,
+          status: "SUSPENDED",
+        },
       }),
       prisma.subscriber.count({
-        where: { isDeleted: false, status: "DISCONNECTED" },
+        where: {
+          organizationId: demoOrg.id,
+          isDeleted: false,
+          status: "DISCONNECTED",
+        },
       }),
       prisma.bill.aggregate({
-        where: { billingMonth, status: { not: BillStatus.VOID } },
+        where: {
+          organizationId: demoOrg.id,
+          billingMonth,
+          status: { not: BillStatus.VOID },
+        },
         _sum: { totalAmount: true },
       }),
       prisma.bill.findMany({
-        where: { status: { in: [BillStatus.UNPAID, BillStatus.PARTIAL] } },
+        where: {
+          organizationId: demoOrg.id,
+          status: { in: [BillStatus.UNPAID, BillStatus.PARTIAL] },
+        },
         select: { totalAmount: true, paidAmount: true },
       }),
     ]);
@@ -79,7 +101,7 @@ describe("getDashboardKpis()", () => {
         .toFixed(2)
     );
 
-    const kpis = await getDashboardKpis(admin.id, now);
+    const kpis = await getDashboardKpis(demoOrg.id, admin.id, now);
 
     expect(kpis.currencySymbol).toBeTruthy();
     expect(kpis.activeSubscribers).toBe(expectedActive);
@@ -91,6 +113,9 @@ describe("getDashboardKpis()", () => {
   });
 
   it("correctly aggregates billed, collected, pending, and collector-specific today totals", async () => {
+    const demoOrg = await prisma.organization.findUniqueOrThrow({
+      where: { slug: "demo-isp" },
+    });
     const admin = await prisma.user.findUniqueOrThrow({
       where: { email: "admin@isp.local" },
     });
@@ -98,14 +123,15 @@ describe("getDashboardKpis()", () => {
       where: { email: "ejaz@isp.local" },
     });
     const area = await prisma.area.findFirstOrThrow({
-      where: { isActive: true },
+      where: { organizationId: demoOrg.id, isActive: true },
     });
     const pkg = await prisma.package.findFirstOrThrow({
-      where: { isActive: true },
+      where: { organizationId: demoOrg.id, isActive: true },
     });
 
     const sub1 = await prisma.subscriber.create({
       data: {
+        organizationId: demoOrg.id,
         fullName: "KPI Temp Sub 1",
         phone: `0399000${Date.now().toString().slice(-4)}`,
         areaId: area.id,
@@ -117,6 +143,7 @@ describe("getDashboardKpis()", () => {
 
     const sub2 = await prisma.subscriber.create({
       data: {
+        organizationId: demoOrg.id,
         fullName: "KPI Temp Sub 2",
         phone: `0398000${Date.now().toString().slice(-4)}`,
         areaId: area.id,
@@ -129,12 +156,13 @@ describe("getDashboardKpis()", () => {
     const now = new Date();
     const billingMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
-    const baselineCashier = await getDashboardKpis(cashier.id, now);
-    const baselineAdmin = await getDashboardKpis(admin.id, now);
+    const baselineCashier = await getDashboardKpis(demoOrg.id, cashier.id, now);
+    const baselineAdmin = await getDashboardKpis(demoOrg.id, admin.id, now);
 
     // Bill 1: 3000.00, paid 2000.00 CASH by Cashier (1000.00 pending)
     const bill1 = await prisma.bill.create({
       data: {
+        organizationId: demoOrg.id,
         billNumber: `INV-KPI-${Date.now()}-1`,
         subscriberId: sub1.id,
         billType: BillType.MONTHLY,
@@ -153,6 +181,7 @@ describe("getDashboardKpis()", () => {
     // Bill 2: 1500.00, unpaid (1500.00 pending)
     const bill2 = await prisma.bill.create({
       data: {
+        organizationId: demoOrg.id,
         billNumber: `INV-KPI-${Date.now()}-2`,
         subscriberId: sub2.id,
         billType: BillType.MONTHLY,
@@ -171,6 +200,7 @@ describe("getDashboardKpis()", () => {
     // Bill 3 (VOID): 5000.00 — must be excluded from billed and pending
     const voidBill = await prisma.bill.create({
       data: {
+        organizationId: demoOrg.id,
         billNumber: `INV-KPI-${Date.now()}-3`,
         subscriberId: sub1.id,
         billType: BillType.AD_HOC,
@@ -192,6 +222,7 @@ describe("getDashboardKpis()", () => {
     // Payment 1: 2000.00 CASH collected by Cashier today
     const pay1 = await prisma.payment.create({
       data: {
+        organizationId: demoOrg.id,
         receiptNumber: `RCP-KPI-${Date.now()}-1`,
         billId: bill1.id,
         subscriberId: sub1.id,
@@ -206,6 +237,7 @@ describe("getDashboardKpis()", () => {
     // Payment 2: 500.00 BANK_TRANSFER collected by Admin today
     const adHocBill = await prisma.bill.create({
       data: {
+        organizationId: demoOrg.id,
         billNumber: `INV-KPI-${Date.now()}-4`,
         subscriberId: sub2.id,
         billType: BillType.AD_HOC,
@@ -223,6 +255,7 @@ describe("getDashboardKpis()", () => {
 
     const pay2 = await prisma.payment.create({
       data: {
+        organizationId: demoOrg.id,
         receiptNumber: `RCP-KPI-${Date.now()}-2`,
         billId: adHocBill.id,
         subscriberId: sub2.id,
@@ -236,7 +269,7 @@ describe("getDashboardKpis()", () => {
     createdPaymentIds.push(pay2.id);
 
     // Check KPIs delta from Cashier's perspective
-    const cashierKpis = await getDashboardKpis(cashier.id, now);
+    const cashierKpis = await getDashboardKpis(demoOrg.id, cashier.id, now);
     expect(cashierKpis.currentMonthBilled).toBe(
       baselineCashier.currentMonthBilled + 5000
     );
@@ -267,7 +300,7 @@ describe("getDashboardKpis()", () => {
     ).toBe(true);
 
     // Check KPIs delta from Admin's perspective
-    const adminKpis = await getDashboardKpis(admin.id, now);
+    const adminKpis = await getDashboardKpis(demoOrg.id, admin.id, now);
     expect(adminKpis.todayUserCollected).toBe(
       baselineAdmin.todayUserCollected + 500
     );

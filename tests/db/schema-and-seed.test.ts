@@ -27,9 +27,24 @@ afterAll(async () => {
 });
 
 describe("Database schema & seed verification", () => {
-  it("has seeded CompanySetting, staff Users with bcryptjs hashes, Areas, Packages, and Subscribers", async () => {
+  it("has seeded SUPER_ADMIN, demo-isp Organization, CompanySetting, staff Users with bcryptjs hashes, Areas, Packages, and Subscribers", async () => {
+    const superAdmin = await prisma.user.findUnique({
+      where: { email: "superadmin@lvinx.local" },
+    });
+    expect(superAdmin).not.toBeNull();
+    expect(superAdmin?.role).toBe(Role.SUPER_ADMIN);
+    expect(superAdmin?.organizationId).toBeNull();
+    expect(await bcrypt.compare("SuperAdmin@123", superAdmin!.passwordHash)).toBe(
+      true
+    );
+
+    const demoOrg = await prisma.organization.findUnique({
+      where: { slug: "demo-isp" },
+    });
+    expect(demoOrg).not.toBeNull();
+
     const settings = await prisma.companySetting.findUnique({
-      where: { id: "default" },
+      where: { organizationId: demoOrg!.id },
     });
     expect(settings).not.toBeNull();
     expect(settings?.currencySymbol).toBe("PKR");
@@ -39,6 +54,7 @@ describe("Database schema & seed verification", () => {
       where: { email: "admin@isp.local" },
     });
     expect(admin).not.toBeNull();
+    expect(admin?.organizationId).toBe(demoOrg!.id);
     expect(admin?.phone).toBe("03001111111");
     expect(admin?.role).toBe(Role.ADMIN);
     expect(admin?.passwordHash).not.toBe("Admin@123");
@@ -49,6 +65,7 @@ describe("Database schema & seed verification", () => {
       where: { email: "ejaz@isp.local" },
     });
     expect(cashier).not.toBeNull();
+    expect(cashier?.organizationId).toBe(demoOrg!.id);
     expect(cashier?.fullName).toBe("Ejaz");
     expect(cashier?.phone).toBe("03002222222");
     expect(cashier?.role).toBe(Role.CASHIER);
@@ -57,9 +74,9 @@ describe("Database schema & seed verification", () => {
     expect(await bcrypt.compare("Staff@123", cashier!.passwordHash)).toBe(true);
 
     const [areasCount, packagesCount, subscribersCount] = await Promise.all([
-      prisma.area.count(),
-      prisma.package.count(),
-      prisma.subscriber.count(),
+      prisma.area.count({ where: { organizationId: demoOrg!.id } }),
+      prisma.package.count({ where: { organizationId: demoOrg!.id } }),
+      prisma.subscriber.count({ where: { organizationId: demoOrg!.id } }),
     ]);
 
     expect(areasCount).toBeGreaterThanOrEqual(3);
@@ -68,11 +85,15 @@ describe("Database schema & seed verification", () => {
   });
 
   it("enforces unique constraints on User email and phone", async () => {
+    const demoOrg = await prisma.organization.findUniqueOrThrow({
+      where: { slug: "demo-isp" },
+    });
     const tempHash = await bcrypt.hash("Temp@1234", 10);
 
     await expect(
       prisma.user.create({
         data: {
+          organizationId: demoOrg.id,
           fullName: "Duplicate Email User",
           email: "admin@isp.local",
           phone: "03009999901",
@@ -85,6 +106,7 @@ describe("Database schema & seed verification", () => {
     await expect(
       prisma.user.create({
         data: {
+          organizationId: demoOrg.id,
           fullName: "Duplicate Phone User",
           email: "unique-test@isp.local",
           phone: "03002222222",
@@ -96,6 +118,7 @@ describe("Database schema & seed verification", () => {
 
     const validTempUser = await prisma.user.create({
       data: {
+        organizationId: demoOrg.id,
         fullName: "Temp Valid User",
         email: "temp-valid-test@isp.local",
         phone: "03009999902",
@@ -108,11 +131,14 @@ describe("Database schema & seed verification", () => {
   });
 
   it("enforces partial unique index on Bill (blocks duplicate non-voided monthly bills, allows re-billing after VOID)", async () => {
+    const demoOrg = await prisma.organization.findUniqueOrThrow({
+      where: { slug: "demo-isp" },
+    });
     const admin = await prisma.user.findUniqueOrThrow({
       where: { email: "admin@isp.local" },
     });
     const subscriber = await prisma.subscriber.findFirstOrThrow({
-      where: { isDeleted: false },
+      where: { organizationId: demoOrg.id, isDeleted: false },
     });
 
     const testMonth = "2099-01";
@@ -120,6 +146,7 @@ describe("Database schema & seed verification", () => {
 
     const firstBill = await prisma.bill.create({
       data: {
+        organizationId: demoOrg.id,
         billNumber: `INV-TEST-${Date.now()}-1`,
         subscriberId: subscriber.id,
         billType: BillType.MONTHLY,
@@ -136,6 +163,7 @@ describe("Database schema & seed verification", () => {
     await expect(
       prisma.bill.create({
         data: {
+          organizationId: demoOrg.id,
           billNumber: `INV-TEST-${Date.now()}-2`,
           subscriberId: subscriber.id,
           billType: BillType.MONTHLY,
@@ -161,6 +189,7 @@ describe("Database schema & seed verification", () => {
 
     const replacementBill = await prisma.bill.create({
       data: {
+        organizationId: demoOrg.id,
         billNumber: `INV-TEST-${Date.now()}-3`,
         subscriberId: subscriber.id,
         billType: BillType.MONTHLY,
@@ -179,15 +208,19 @@ describe("Database schema & seed verification", () => {
   });
 
   it("requires a valid collectedById foreign key on Payment", async () => {
+    const demoOrg = await prisma.organization.findUniqueOrThrow({
+      where: { slug: "demo-isp" },
+    });
     const cashier = await prisma.user.findUniqueOrThrow({
       where: { email: "ejaz@isp.local" },
     });
     const subscriber = await prisma.subscriber.findFirstOrThrow({
-      where: { isDeleted: false },
+      where: { organizationId: demoOrg.id, isDeleted: false },
     });
 
     const bill = await prisma.bill.create({
       data: {
+        organizationId: demoOrg.id,
         billNumber: `INV-PAYTEST-${Date.now()}`,
         subscriberId: subscriber.id,
         billType: BillType.AD_HOC,
@@ -203,6 +236,7 @@ describe("Database schema & seed verification", () => {
     await expect(
       prisma.payment.create({
         data: {
+          organizationId: demoOrg.id,
           receiptNumber: `RCP-BAD-${Date.now()}`,
           billId: bill.id,
           subscriberId: subscriber.id,
@@ -215,6 +249,7 @@ describe("Database schema & seed verification", () => {
 
     const validPayment = await prisma.payment.create({
       data: {
+        organizationId: demoOrg.id,
         receiptNumber: `RCP-OK-${Date.now()}`,
         billId: bill.id,
         subscriberId: subscriber.id,

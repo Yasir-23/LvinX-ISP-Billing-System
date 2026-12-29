@@ -24,6 +24,8 @@ const createdAreaIds: string[] = [];
 const createdPackageIds: string[] = [];
 const createdUserIds: string[] = [];
 let testStartTime: Date;
+let demoOrgId: string;
+let demoOrgName: string;
 let originalSettings: {
   ispName: string;
   phone: string | null;
@@ -38,6 +40,7 @@ function setSessionUser(user: {
   email: string | null;
   phone: string | null;
   role: Role;
+  organizationId: string | null;
 }) {
   mockAuth.mockResolvedValue({
     user: {
@@ -46,14 +49,22 @@ function setSessionUser(user: {
       email: user.email ?? "",
       phone: user.phone,
       role: user.role,
+      organizationId: user.organizationId,
+      organizationName: demoOrgName,
     },
   });
 }
 
 beforeAll(async () => {
   testStartTime = new Date();
+  const demoOrg = await prisma.organization.findUniqueOrThrow({
+    where: { slug: "demo-isp" },
+  });
+  demoOrgId = demoOrg.id;
+  demoOrgName = demoOrg.name;
+
   originalSettings = await prisma.companySetting.findUnique({
-    where: { id: "default" },
+    where: { organizationId: demoOrgId },
     select: {
       ispName: true,
       phone: true,
@@ -66,11 +77,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   // Restore original CompanySetting
-  if (originalSettings) {
+  if (originalSettings && demoOrgId) {
     await prisma.companySetting.upsert({
-      where: { id: "default" },
+      where: { organizationId: demoOrgId },
       update: originalSettings,
-      create: { id: "default", ...originalSettings },
+      create: { organizationId: demoOrgId, ...originalSettings },
     });
   }
 
@@ -160,7 +171,7 @@ describe("Phase 5 Master Data CRUD & RBAC", () => {
 
     // Attempt to delete a seeded area that has linked subscribers
     const linkedArea = await prisma.area.findFirstOrThrow({
-      where: { subscribers: { some: {} } },
+      where: { organizationId: demoOrgId, subscribers: { some: {} } },
     });
     const blockedDelete = await deleteArea(linkedArea.id);
     expect(blockedDelete.success).toBe(false);
@@ -384,7 +395,7 @@ describe("Phase 5 Master Data CRUD & RBAC", () => {
     }
 
     const fetched = await prisma.companySetting.findUniqueOrThrow({
-      where: { id: "default" },
+      where: { organizationId: demoOrgId },
     });
     expect(fetched.ispName).toBe("Updated Test ISP");
     expect(fetched.currencySymbol).toBe("Rs.");

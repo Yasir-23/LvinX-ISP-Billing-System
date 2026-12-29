@@ -26,6 +26,8 @@ import {
 } from "@/lib/reports";
 
 let testStartTime: Date;
+let demoOrgId: string;
+let demoOrgName: string;
 const createdSubscriberIds: string[] = [];
 const createdBillIds: string[] = [];
 const createdPaymentIds: string[] = [];
@@ -37,6 +39,7 @@ function setSessionUser(
     email: string | null;
     phone: string | null;
     role: Role;
+    organizationId: string | null;
   } | null
 ) {
   if (!user) {
@@ -50,12 +53,19 @@ function setSessionUser(
       email: user.email ?? "",
       phone: user.phone,
       role: user.role,
+      organizationId: user.organizationId,
+      organizationName: demoOrgName,
     },
   });
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   testStartTime = new Date();
+  const demoOrg = await prisma.organization.findUniqueOrThrow({
+    where: { slug: "demo-isp" },
+  });
+  demoOrgId = demoOrg.id;
+  demoOrgName = demoOrg.name;
 });
 
 afterAll(async () => {
@@ -83,16 +93,16 @@ afterAll(async () => {
 describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
   it("computes accurate Collection, Defaulters, and Monthly Summary reports excluding voided bills and payments", async () => {
     const admin = await prisma.user.findFirstOrThrow({
-      where: { role: Role.ADMIN, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.ADMIN, isActive: true },
     });
     const cashier = await prisma.user.findFirstOrThrow({
-      where: { role: Role.CASHIER, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.CASHIER, isActive: true },
     });
     const area = await prisma.area.findFirstOrThrow({
-      where: { isActive: true },
+      where: { organizationId: demoOrgId, isActive: true },
     });
     const pkg = await prisma.package.findFirstOrThrow({
-      where: { isActive: true },
+      where: { organizationId: demoOrgId, isActive: true },
     });
 
     // Future date window so live browser payments cannot interfere with totals
@@ -102,6 +112,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
 
     const subA = await prisma.subscriber.create({
       data: {
+        organizationId: demoOrgId,
         fullName: 'Phase9 Sub "Alpha", LLC',
         phone: "03007770001",
         areaId: area.id,
@@ -113,6 +124,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
 
     const subB = await prisma.subscriber.create({
       data: {
+        organizationId: demoOrgId,
         fullName: "=SUM(A1) Injection Sub",
         phone: "03007770002",
         areaId: area.id,
@@ -125,6 +137,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
     // Bill A: 4000, paid 2500 (1500 pending)
     const billA = await prisma.bill.create({
       data: {
+        organizationId: demoOrgId,
         billNumber: "INV-209910-0001",
         subscriberId: subA.id,
         billType: BillType.MONTHLY,
@@ -143,6 +156,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
     // Bill B: 1000, unpaid (1000 pending)
     const billB = await prisma.bill.create({
       data: {
+        organizationId: demoOrgId,
         billNumber: "INV-209910-0002",
         subscriberId: subB.id,
         billType: BillType.MONTHLY,
@@ -161,6 +175,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
     // Voided Bill C: 9000 — must be excluded from Monthly Summary & Defaulters
     const billVoid = await prisma.bill.create({
       data: {
+        organizationId: demoOrgId,
         billNumber: "INV-209910-0003",
         subscriberId: subB.id,
         billType: BillType.AD_HOC,
@@ -182,6 +197,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
     // Active CASH payment by Cashier: 1500
     const pay1 = await prisma.payment.create({
       data: {
+        organizationId: demoOrgId,
         receiptNumber: "RCP-209910-0001",
         billId: billA.id,
         subscriberId: subA.id,
@@ -196,6 +212,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
     // Active BANK_TRANSFER payment by Admin: 1000
     const pay2 = await prisma.payment.create({
       data: {
+        organizationId: demoOrgId,
         receiptNumber: "RCP-209910-0002",
         billId: billA.id,
         subscriberId: subA.id,
@@ -211,6 +228,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
     // Voided payment: 5000 — must be excluded from Collection Report
     const payVoid = await prisma.payment.create({
       data: {
+        organizationId: demoOrgId,
         receiptNumber: "RCP-209910-0003",
         billId: billA.id,
         subscriberId: subA.id,
@@ -227,7 +245,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
     createdPaymentIds.push(payVoid.id);
 
     // 1. Collection Report
-    const collections = await getCollectionReport({
+    const collections = await getCollectionReport(demoOrgId, {
       startDate: reportDateStr,
       endDate: reportDateStr,
     });
@@ -236,7 +254,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
     expect(collections.methodBreakdown).toHaveLength(2);
     expect(collections.collectorBreakdown).toHaveLength(2);
 
-    const cashierCollections = await getCollectionReport({
+    const cashierCollections = await getCollectionReport(demoOrgId, {
       startDate: reportDateStr,
       endDate: reportDateStr,
       collectedById: cashier.id,
@@ -245,7 +263,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
     expect(cashierCollections.paymentCount).toBe(1);
 
     // 2. Defaulters Report (filter minBalance >= 1200 matches only subA with 1500 pending)
-    const defaultersFiltered = await getDefaultersReport({
+    const defaultersFiltered = await getDefaultersReport(demoOrgId, {
       areaId: area.id,
       minBalance: 1200,
     });
@@ -259,7 +277,9 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
     expect(foundSubB).toBeUndefined();
 
     // Unfiltered minBalance includes subB with 1000 pending (voided 9000 excluded)
-    const defaultersAllArea = await getDefaultersReport({ areaId: area.id });
+    const defaultersAllArea = await getDefaultersReport(demoOrgId, {
+      areaId: area.id,
+    });
     const foundSubBAll = defaultersAllArea.items.find(
       (i) => i.subscriberId === subB.id
     );
@@ -267,7 +287,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
     expect(foundSubBAll?.unpaidBillsCount).toBe(1);
 
     // 3. Monthly Summary Report
-    const monthly = await getMonthlyBillingSummary({
+    const monthly = await getMonthlyBillingSummary(demoOrgId, {
       billingMonth: reportMonth,
     });
     expect(monthly.billsCount).toBe(2);
@@ -303,7 +323,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
 
     // Cashier export for collections automatically scopes to cashier's own collections
     const cashier = await prisma.user.findFirstOrThrow({
-      where: { role: Role.CASHIER, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.CASHIER, isActive: true },
     });
     setSessionUser(cashier);
     const cashierRes = await exportReportsGet(
@@ -322,7 +342,7 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
 
     // Admin export for monthly summary returns CSV with escaped subscriber/area data
     const admin = await prisma.user.findFirstOrThrow({
-      where: { role: Role.ADMIN, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.ADMIN, isActive: true },
     });
     setSessionUser(admin);
     const monthlyRes = await exportReportsGet(
@@ -338,14 +358,15 @@ describe("Phase 9 Reports, CSV Export & Audit Logs", () => {
 
   it("enforces ADMIN-only access on getAuditLogs and supports filtering", async () => {
     const admin = await prisma.user.findFirstOrThrow({
-      where: { role: Role.ADMIN, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.ADMIN, isActive: true },
     });
     const cashier = await prisma.user.findFirstOrThrow({
-      where: { role: Role.CASHIER, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.CASHIER, isActive: true },
     });
 
     await prisma.auditLog.create({
       data: {
+        organizationId: demoOrgId,
         actorId: admin.id,
         action: "PHASE9_TEST_ACTION",
         entityType: "Phase9Entity",

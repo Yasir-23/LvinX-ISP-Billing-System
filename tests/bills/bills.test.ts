@@ -16,6 +16,8 @@ import {
 import { computePreviousBalanceForBill, getBills } from "@/lib/bills";
 
 let testStartTime: Date;
+let demoOrgId: string;
+let demoOrgName: string;
 const createdSubscriberIds: string[] = [];
 
 function setSessionUser(user: {
@@ -24,6 +26,7 @@ function setSessionUser(user: {
   email: string | null;
   phone: string | null;
   role: Role;
+  organizationId: string | null;
 }) {
   mockAuth.mockResolvedValue({
     user: {
@@ -32,12 +35,19 @@ function setSessionUser(user: {
       email: user.email ?? "",
       phone: user.phone,
       role: user.role,
+      organizationId: user.organizationId,
+      organizationName: demoOrgName,
     },
   });
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   testStartTime = new Date();
+  const demoOrg = await prisma.organization.findUniqueOrThrow({
+    where: { slug: "demo-isp" },
+  });
+  demoOrgId = demoOrg.id;
+  demoOrgName = demoOrg.name;
 });
 
 afterAll(async () => {
@@ -73,20 +83,21 @@ afterAll(async () => {
 describe("Phase 7 Billing Engine", () => {
   it("generates monthly bills idempotently for ACTIVE subscribers only and honors customPrice", async () => {
     const cashier = await prisma.user.findFirstOrThrow({
-      where: { role: Role.CASHIER, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.CASHIER, isActive: true },
     });
     const admin = await prisma.user.findFirstOrThrow({
-      where: { role: Role.ADMIN, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.ADMIN, isActive: true },
     });
     const area = await prisma.area.findFirstOrThrow({
-      where: { isActive: true },
+      where: { organizationId: demoOrgId, isActive: true },
     });
     const pkg = await prisma.package.findFirstOrThrow({
-      where: { isActive: true },
+      where: { organizationId: demoOrgId, isActive: true },
     });
 
     const subActiveCustom = await prisma.subscriber.create({
       data: {
+        organizationId: demoOrgId,
         fullName: "Phase7 Active Custom",
         phone: "03009990001",
         areaId: area.id,
@@ -99,6 +110,7 @@ describe("Phase 7 Billing Engine", () => {
 
     const subSuspended = await prisma.subscriber.create({
       data: {
+        organizationId: demoOrgId,
         fullName: "Phase7 Suspended User",
         phone: "03009990002",
         areaId: area.id,
@@ -109,7 +121,11 @@ describe("Phase 7 Billing Engine", () => {
     createdSubscriberIds.push(subSuspended.id);
 
     const activeCount = await prisma.subscriber.count({
-      where: { status: SubscriberStatus.ACTIVE, isDeleted: false },
+      where: {
+        organizationId: demoOrgId,
+        status: SubscriberStatus.ACTIVE,
+        isDeleted: false,
+      },
     });
 
     setSessionUser(cashier);
@@ -161,10 +177,10 @@ describe("Phase 7 Billing Engine", () => {
 
   it("carries forward consecutive-month arrears without double-counting and excludes VOID bills", async () => {
     const admin = await prisma.user.findFirstOrThrow({
-      where: { role: Role.ADMIN, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.ADMIN, isActive: true },
     });
     const subActiveCustom = await prisma.subscriber.findFirstOrThrow({
-      where: { phone: "03009990001" },
+      where: { organizationId: demoOrgId, phone: "03009990001" },
     });
 
     // Partially pay the 2099-03 bill (2750 - 1000 = 1750 remaining)
@@ -195,7 +211,7 @@ describe("Phase 7 Billing Engine", () => {
     });
     expect(mayGen.success).toBe(true);
 
-    const aprilResult = await getBills({
+    const aprilResult = await getBills(demoOrgId, {
       search: "03009990001",
       billingMonth: "2099-04",
     });
@@ -203,7 +219,7 @@ describe("Phase 7 Billing Engine", () => {
     expect(aprilResult.items[0].totalAmount).toBe(2750);
     expect(aprilResult.items[0].previousBalance).toBe(1750);
 
-    const mayResult = await getBills({
+    const mayResult = await getBills(demoOrgId, {
       search: "03009990001",
       billingMonth: "2099-05",
     });
@@ -249,10 +265,10 @@ describe("Phase 7 Billing Engine", () => {
 
   it("allows CASHIER and ADMIN to create ad-hoc bills with discount validation", async () => {
     const cashier = await prisma.user.findFirstOrThrow({
-      where: { role: Role.CASHIER, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.CASHIER, isActive: true },
     });
     const subSuspended = await prisma.subscriber.findFirstOrThrow({
-      where: { phone: "03009990002" },
+      where: { organizationId: demoOrgId, phone: "03009990002" },
     });
 
     setSessionUser(cashier);
@@ -291,16 +307,16 @@ describe("Phase 7 Billing Engine", () => {
 
   it("enforces ADMIN-only voiding and blocks voiding bills with active payments", async () => {
     const cashier = await prisma.user.findFirstOrThrow({
-      where: { role: Role.CASHIER, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.CASHIER, isActive: true },
     });
     const admin = await prisma.user.findFirstOrThrow({
-      where: { role: Role.ADMIN, isActive: true },
+      where: { organizationId: demoOrgId, role: Role.ADMIN, isActive: true },
     });
     const subActiveCustom = await prisma.subscriber.findFirstOrThrow({
-      where: { phone: "03009990001" },
+      where: { organizationId: demoOrgId, phone: "03009990001" },
     });
     const subSuspended = await prisma.subscriber.findFirstOrThrow({
-      where: { phone: "03009990002" },
+      where: { organizationId: demoOrgId, phone: "03009990002" },
     });
 
     const mayBill = await prisma.bill.findFirstOrThrow({
@@ -330,6 +346,7 @@ describe("Phase 7 Billing Engine", () => {
     // Attach an active payment to adHocBill and confirm ADMIN cannot void it
     await prisma.payment.create({
       data: {
+        organizationId: demoOrgId,
         receiptNumber: "RCP-209903-9999",
         billId: adHocBill.id,
         subscriberId: subSuspended.id,

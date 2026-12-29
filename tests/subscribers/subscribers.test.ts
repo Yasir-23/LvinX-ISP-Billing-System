@@ -17,6 +17,8 @@ import { getSubscriberProfile, getSubscribers } from "@/lib/subscribers";
 
 const createdSubscriberIds: string[] = [];
 let testStartTime: Date;
+let demoOrgId: string;
+let demoOrgName: string;
 
 function setSessionUser(user: {
   id: string;
@@ -24,6 +26,7 @@ function setSessionUser(user: {
   email: string | null;
   phone: string | null;
   role: Role;
+  organizationId: string | null;
 }) {
   mockAuth.mockResolvedValue({
     user: {
@@ -32,12 +35,19 @@ function setSessionUser(user: {
       email: user.email ?? "",
       phone: user.phone,
       role: user.role,
+      organizationId: user.organizationId,
+      organizationName: demoOrgName,
     },
   });
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   testStartTime = new Date();
+  const demoOrg = await prisma.organization.findUniqueOrThrow({
+    where: { slug: "demo-isp" },
+  });
+  demoOrgId = demoOrg.id;
+  demoOrgName = demoOrg.name;
 });
 
 afterAll(async () => {
@@ -63,12 +73,12 @@ describe("Phase 6 Subscribers Directory & Profile", () => {
       where: { email: "ejaz@isp.local" },
     });
     const areas = await prisma.area.findMany({
-      where: { isActive: true },
+      where: { organizationId: demoOrgId, isActive: true },
       orderBy: { name: "asc" },
       take: 2,
     });
     const packages = await prisma.package.findMany({
-      where: { isActive: true },
+      where: { organizationId: demoOrgId, isActive: true },
       orderBy: { monthlyPrice: "asc" },
       take: 2,
     });
@@ -140,10 +150,10 @@ describe("Phase 6 Subscribers Directory & Profile", () => {
     setSessionUser(cashier);
 
     const area = await prisma.area.findFirstOrThrow({
-      where: { isActive: true },
+      where: { organizationId: demoOrgId, isActive: true },
     });
     const pkg = await prisma.package.findFirstOrThrow({
-      where: { isActive: true },
+      where: { organizationId: demoOrgId, isActive: true },
     });
 
     const missingName = await createSubscriber({
@@ -189,24 +199,28 @@ describe("Phase 6 Subscribers Directory & Profile", () => {
   });
 
   it("filters subscribers via getSubscribers by search (name, phone, pppoe), area, and status", async () => {
-    const byName = await getSubscribers({ search: "Tariq" });
+    const byName = await getSubscribers(demoOrgId, { search: "Tariq" });
     expect(byName.items.some((s) => s.pppoeUsername === "tariq.g11")).toBe(
       true
     );
 
-    const byPhone = await getSubscribers({ search: "03111001002" });
+    const byPhone = await getSubscribers(demoOrgId, { search: "03111001002" });
     expect(byPhone.items.length).toBe(1);
     expect(byPhone.items[0].fullName).toBe("Ayesha Khan");
 
-    const byPppoe = await getSubscribers({ search: "bilal.mkt" });
+    const byPppoe = await getSubscribers(demoOrgId, { search: "bilal.mkt" });
     expect(byPppoe.items.length).toBe(1);
     expect(byPppoe.items[0].effectiveMonthlyPrice).toBe(4500);
 
     const suspendedSubscribers = await prisma.subscriber.findMany({
-      where: { isDeleted: false, status: SubscriberStatus.SUSPENDED },
+      where: {
+        organizationId: demoOrgId,
+        isDeleted: false,
+        status: SubscriberStatus.SUSPENDED,
+      },
       select: { id: true },
     });
-    const suspendedOnly = await getSubscribers({
+    const suspendedOnly = await getSubscribers(demoOrgId, {
       status: SubscriberStatus.SUSPENDED,
     });
     expect(
@@ -217,23 +231,29 @@ describe("Phase 6 Subscribers Directory & Profile", () => {
     expect(suspendedOnly.totalCount).toBe(suspendedSubscribers.length);
 
     const sectorG11 = await prisma.area.findUniqueOrThrow({
-      where: { name: "Sector G-11" },
+      where: {
+        organizationId_name: {
+          organizationId: demoOrgId,
+          name: "Sector G-11",
+        },
+      },
     });
-    const byArea = await getSubscribers({ areaId: sectorG11.id });
+    const byArea = await getSubscribers(demoOrgId, { areaId: sectorG11.id });
     expect(byArea.items.every((s) => s.areaId === sectorG11.id)).toBe(true);
     expect(byArea.items.length).toBeGreaterThanOrEqual(2);
   });
 
   it("returns full subscriber profile with zero balances when no bills exist", async () => {
     const area = await prisma.area.findFirstOrThrow({
-      where: { isActive: true },
+      where: { organizationId: demoOrgId, isActive: true },
     });
     const pkg = await prisma.package.findFirstOrThrow({
-      where: { isActive: true },
+      where: { organizationId: demoOrgId, isActive: true },
     });
 
     const cleanSub = await prisma.subscriber.create({
       data: {
+        organizationId: demoOrgId,
         fullName: "Zero Balance Profile Test",
         phone: `0377000${Date.now().toString().slice(-4)}`,
         areaId: area.id,
@@ -243,7 +263,7 @@ describe("Phase 6 Subscribers Directory & Profile", () => {
     });
     createdSubscriberIds.push(cleanSub.id);
 
-    const profile = await getSubscriberProfile(cleanSub.id);
+    const profile = await getSubscriberProfile(demoOrgId, cleanSub.id);
     expect(profile).not.toBeNull();
     if (!profile) return;
 
@@ -255,7 +275,10 @@ describe("Phase 6 Subscribers Directory & Profile", () => {
     expect(profile.bills).toEqual([]);
     expect(profile.payments).toEqual([]);
 
-    const missingProfile = await getSubscriberProfile("nonexistent-sub-id");
+    const missingProfile = await getSubscriberProfile(
+      demoOrgId,
+      "nonexistent-sub-id"
+    );
     expect(missingProfile).toBeNull();
   });
 });
