@@ -1,7 +1,11 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { OrganizationDetailClient } from "@/components/super-admin/OrganizationDetailClient";
-import { requireSuperAdmin, UnauthorizedError } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireSuperAdmin,
+  UnauthorizedError,
+} from "@/lib/auth-helpers";
 import { getOrganizationDetail } from "@/lib/super-admin";
 
 interface OrganizationDetailPageProps {
@@ -15,7 +19,7 @@ async function OrganizationDetailLoader({
     await requireSuperAdmin();
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      redirect("/login");
+      redirect(getForceLogoutRedirectUrl(error));
     }
     redirect("/");
   }

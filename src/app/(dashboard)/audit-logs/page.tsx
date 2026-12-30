@@ -2,7 +2,11 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { AuditLogsManager } from "@/components/audit-logs/AuditLogsManager";
 import { getAuditLogs } from "@/lib/audit-logs";
-import { requireTenantAdmin, UnauthorizedError } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireTenantAdmin,
+  UnauthorizedError,
+} from "@/lib/auth-helpers";
 import { normalizePageSize } from "@/lib/subscribers";
 
 interface AuditLogsPageProps {
@@ -21,7 +25,7 @@ async function AuditLogsLoader({ searchParams }: AuditLogsPageProps) {
     await requireTenantAdmin();
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      redirect("/login");
+      redirect(getForceLogoutRedirectUrl(error));
     }
     redirect("/");
   }

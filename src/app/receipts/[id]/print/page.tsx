@@ -2,7 +2,10 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { PrintableReceiptView } from "@/components/payments/PrintableReceiptView";
-import { requireAuth } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireAuth,
+} from "@/lib/auth-helpers";
 import { getPaymentReceipt } from "@/lib/payments";
 
 interface ReceiptPrintPageProps {
@@ -13,8 +16,8 @@ async function ReceiptPrintLoader({ params }: ReceiptPrintPageProps) {
   let user;
   try {
     user = await requireAuth();
-  } catch {
-    redirect("/login");
+  } catch (error) {
+    redirect(getForceLogoutRedirectUrl(error));
   }
   const { id } = await params;
   const receipt = await getPaymentReceipt(id, {

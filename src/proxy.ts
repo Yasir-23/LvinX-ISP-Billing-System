@@ -33,9 +33,10 @@ export const proxy = auth((req) => {
     return NextResponse.next();
   }
 
-  // Redirect authenticated users away from /login based on role
+  // Redirect authenticated users away from /login based on role,
+  // unless an explicit ?reason= param (e.g. session_invalid/deactivated) is present.
   if (pathname === "/login") {
-    if (isLoggedIn) {
+    if (isLoggedIn && !nextUrl.searchParams.has("reason")) {
       const target = role === "SUPER_ADMIN" ? "/super-admin" : "/";
       return NextResponse.redirect(new URL(target, nextUrl));
     }

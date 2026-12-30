@@ -2,7 +2,11 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import type { SubscriberStatus } from "@prisma/client";
 import { SubscribersDirectory } from "@/components/subscribers/SubscribersDirectory";
-import { requireTenantAuth, UnauthorizedError } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireTenantAuth,
+  UnauthorizedError,
+} from "@/lib/auth-helpers";
 import {
   getSubscriberFormOptions,
   getSubscribers,
@@ -29,7 +33,7 @@ async function SubscribersLoader({ searchParams }: SubscribersPageProps) {
     organizationId = ctx.organizationId;
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      redirect("/login");
+      redirect(getForceLogoutRedirectUrl(error));
     }
     redirect("/super-admin");
   }

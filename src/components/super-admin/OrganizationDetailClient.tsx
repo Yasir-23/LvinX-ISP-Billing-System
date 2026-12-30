@@ -15,6 +15,7 @@ import {
   FileText,
   KeyRound,
   Loader2,
+  LogIn,
   Power,
   UserPlus,
   Users,
@@ -23,9 +24,11 @@ import { toast } from "sonner";
 import {
   createOrganizationAdmin,
   resetOrganizationUserPassword,
+  startImpersonation,
   toggleOrganizationStatus,
   toggleOrganizationUserStatus,
 } from "@/actions/super-admin";
+import { clearSessionTimeoutStorage } from "@/components/auth/SessionTimeoutGuard";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -204,6 +207,19 @@ export function OrganizationDetailClient({
       toast.success(`Password updated for ${result.data.fullName}.`);
       setResetTarget(null);
       router.refresh();
+    });
+  };
+
+  const handleLoginAsAdmin = (member: OrganizationUserItem) => {
+    startTransition(async () => {
+      const result = await startImpersonation(organization.id, member.id);
+      if (!result.success) {
+        toast.error(result.error);
+        return;
+      }
+
+      clearSessionTimeoutStorage();
+      window.location.assign(result.data.redirectTo);
     });
   };
 
@@ -438,6 +454,28 @@ export function OrganizationDetailClient({
                       </TableCell>
                       <TableCell className="px-4 py-3 text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
+                          {member.role === "ADMIN" && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={
+                                isPending || !member.isActive || !isOrgActive
+                              }
+                              title={
+                                !isOrgActive
+                                  ? "Activate this ISP before logging in as Admin"
+                                  : !member.isActive
+                                    ? "Activate this Admin account before logging in"
+                                    : `Log in as ${member.fullName}`
+                              }
+                              onClick={() => handleLoginAsAdmin(member)}
+                              className="border-indigo-200 bg-indigo-50/50 text-indigo-700 hover:bg-indigo-100"
+                            >
+                              <LogIn className="h-3.5 w-3.5" />
+                              Login as Admin
+                            </Button>
+                          )}
                           <Button
                             type="button"
                             variant="outline"

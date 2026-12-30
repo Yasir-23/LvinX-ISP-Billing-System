@@ -1,7 +1,11 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { AreasManager } from "@/components/areas/AreasManager";
-import { requireTenantAdmin, UnauthorizedError } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireTenantAdmin,
+  UnauthorizedError,
+} from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import type { AreaItem } from "@/types";
 
@@ -12,7 +16,7 @@ async function AreasLoader() {
     organizationId = ctx.organizationId;
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      redirect("/login");
+      redirect(getForceLogoutRedirectUrl(error));
     }
     redirect("/");
   }

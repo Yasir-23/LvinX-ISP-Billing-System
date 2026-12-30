@@ -2,7 +2,11 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import type { BillStatus } from "@prisma/client";
 import { BillsManager } from "@/components/bills/BillsManager";
-import { requireTenantAuth, UnauthorizedError } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireTenantAuth,
+  UnauthorizedError,
+} from "@/lib/auth-helpers";
 import { getBills } from "@/lib/bills";
 import { normalizePageSize } from "@/lib/subscribers";
 
@@ -28,7 +32,7 @@ async function BillsLoader({ searchParams }: BillsPageProps) {
     organizationId = ctx.organizationId;
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      redirect("/login");
+      redirect(getForceLogoutRedirectUrl(error));
     }
     redirect("/super-admin");
   }

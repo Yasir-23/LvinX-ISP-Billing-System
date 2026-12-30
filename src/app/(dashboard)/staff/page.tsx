@@ -2,7 +2,11 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { StaffManager } from "@/components/staff/StaffManager";
-import { requireTenantAdmin, UnauthorizedError } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireTenantAdmin,
+  UnauthorizedError,
+} from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import type { StaffItem } from "@/types";
 
@@ -15,7 +19,7 @@ async function StaffLoader() {
     organizationId = ctx.organizationId;
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      redirect("/login");
+      redirect(getForceLogoutRedirectUrl(error));
     }
     redirect("/");
   }

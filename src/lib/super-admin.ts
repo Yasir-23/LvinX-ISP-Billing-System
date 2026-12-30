@@ -7,6 +7,7 @@ import {
 import { requireSuperAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import type {
+  CurrencyRevenueTotal,
   OrganizationDetailData,
   OrganizationListItem,
   PlatformOverviewData,
@@ -88,11 +89,13 @@ export async function getPlatformOverview(): Promise<PlatformOverviewData> {
   let activeOrganizations = 0;
   let totalSubscribers = 0;
   let totalRevenueCollected = 0;
+  const revenueByCurrencyMap = new Map<string, number>();
 
   const items: OrganizationListItem[] = organizations.map((org) => {
     const subscriberCount = subscriberCountMap.get(org.id) ?? 0;
     const totalBilled = billedMap.get(org.id) ?? 0;
     const totalCollected = collectedMap.get(org.id) ?? 0;
+    const currencySymbol = org.settings?.currencySymbol ?? "Rs.";
 
     if (org.status === OrganizationStatus.ACTIVE) {
       activeOrganizations += 1;
@@ -100,12 +103,19 @@ export async function getPlatformOverview(): Promise<PlatformOverviewData> {
     totalSubscribers += subscriberCount;
     totalRevenueCollected += totalCollected;
 
+    if (totalCollected > 0) {
+      revenueByCurrencyMap.set(
+        currencySymbol,
+        (revenueByCurrencyMap.get(currencySymbol) ?? 0) + totalCollected
+      );
+    }
+
     return {
       id: org.id,
       name: org.name,
       slug: org.slug,
       status: org.status,
-      currencySymbol: org.settings?.currencySymbol ?? "Rs.",
+      currencySymbol,
       adminCount: adminCountMap.get(org.id) ?? 0,
       cashierCount: cashierCountMap.get(org.id) ?? 0,
       subscriberCount,
@@ -115,12 +125,19 @@ export async function getPlatformOverview(): Promise<PlatformOverviewData> {
     };
   });
 
+  const revenueByCurrency: CurrencyRevenueTotal[] = Array.from(
+    revenueByCurrencyMap.entries()
+  )
+    .map(([currencySymbol, amount]) => ({ currencySymbol, amount }))
+    .sort((a, b) => b.amount - a.amount);
+
   return {
     kpis: {
       totalOrganizations: organizations.length,
       activeOrganizations,
       totalSubscribers,
       totalRevenueCollected,
+      revenueByCurrency,
     },
     organizations: items,
   };

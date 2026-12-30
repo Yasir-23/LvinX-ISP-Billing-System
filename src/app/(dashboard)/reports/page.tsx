@@ -6,7 +6,11 @@ import {
   ReportsManager,
   type ReportTabKey,
 } from "@/components/reports/ReportsManager";
-import { requireTenantAuth, UnauthorizedError } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireTenantAuth,
+  UnauthorizedError,
+} from "@/lib/auth-helpers";
 import {
   getCollectionReport,
   getDefaultersReport,
@@ -48,7 +52,7 @@ async function ReportsLoader({ searchParams }: ReportsPageProps) {
     organizationId = ctx.organizationId;
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      redirect("/login");
+      redirect(getForceLogoutRedirectUrl(error));
     }
     redirect("/super-admin");
   }

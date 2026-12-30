@@ -24,7 +24,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { requireTenantAuth, UnauthorizedError } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireTenantAuth,
+  UnauthorizedError,
+} from "@/lib/auth-helpers";
 import { getDashboardKpis } from "@/lib/dashboard";
 import { cn } from "@/lib/utils";
 
@@ -58,7 +62,7 @@ async function DashboardOverview() {
     organizationId = ctx.organizationId;
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      redirect("/login");
+      redirect(getForceLogoutRedirectUrl(error));
     }
     redirect("/super-admin");
   }

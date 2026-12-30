@@ -165,13 +165,8 @@ export function SuperAdminOverviewClient({
   };
 
   const { kpis, organizations } = overview;
-  const platformCurrency =
-    organizations.length > 0 &&
-    organizations.every(
-      (org) => org.currencySymbol === organizations[0]?.currencySymbol
-    )
-      ? organizations[0].currencySymbol
-      : "Rs.";
+  const zeroRevenueFallbackCurrency =
+    organizations[0]?.currencySymbol ?? "PKR";
 
   return (
     <div className="space-y-6">
@@ -258,9 +253,29 @@ export function SuperAdminOverviewClient({
               <Banknote className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-3 text-2xl font-bold text-slate-900 tabular-nums">
-            {formatMoney(kpis.totalRevenueCollected, platformCurrency)}
-          </p>
+          {kpis.revenueByCurrency.length === 0 ? (
+            <p className="mt-3 text-2xl font-bold text-slate-900 tabular-nums">
+              {formatMoney(0, zeroRevenueFallbackCurrency)}
+            </p>
+          ) : kpis.revenueByCurrency.length === 1 ? (
+            <p className="mt-3 text-2xl font-bold text-slate-900 tabular-nums">
+              {formatMoney(
+                kpis.revenueByCurrency[0].amount,
+                kpis.revenueByCurrency[0].currencySymbol
+              )}
+            </p>
+          ) : (
+            <div className="mt-3 space-y-1">
+              {kpis.revenueByCurrency.map((entry) => (
+                <p
+                  key={entry.currencySymbol}
+                  className="text-lg leading-tight font-bold text-slate-900 tabular-nums"
+                >
+                  {formatMoney(entry.amount, entry.currencySymbol)}
+                </p>
+              ))}
+            </div>
+          )}
           <p className="mt-1 text-xs text-slate-500">
             Confirmed non-voided collections
           </p>

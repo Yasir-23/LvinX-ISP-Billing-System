@@ -2,9 +2,11 @@
 
 import { OrganizationStatus, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { signIn } from "@/auth";
 import { handleActionError, validationErrorResult } from "@/lib/action-utils";
 import { createAuditLog } from "@/lib/audit";
 import { requireSuperAdmin } from "@/lib/auth-helpers";
+import { createImpersonationToken } from "@/lib/impersonation";
 import { prisma } from "@/lib/prisma";
 import { safeRevalidatePaths } from "@/lib/revalidate";
 import {
@@ -353,5 +355,99 @@ export async function resetOrganizationUserPassword(
     };
   } catch (error) {
     return handleActionError(error, "Failed to reset user password.");
+  }
+}
+
+/**
+ * Starts an audited Super Admin impersonation session for an active tenant user
+ * belonging to an active organization.
+ */
+export async function startImpersonation(
+  organizationId: string,
+  targetUserId: string
+): Promise<ActionResult<{ redirectTo: string }>> {
+  try {
+    const actor = await requireSuperAdmin();
+    if (actor.impersonatedBy) {
+      return {
+        success: false,
+        error: "Nested impersonation sessions are not allowed.",
+      };
+    }
+
+    const targetUser = await prisma.user.findFirst({
+      where: {
+        id: targetUserId,
+        organizationId,
+        role: { in: [Role.ADMIN, Role.CASHIER] },
+      },
+      include: {
+        organization: {
+          select: {
+            id: true,
+            name: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    if (!targetUser) {
+      return {
+        success: false,
+        error: "Target staff user was not found in this organization.",
+      };
+    }
+
+    if (!targetUser.isActive) {
+      return {
+        success: false,
+        error: "Cannot log in as a deactivated user.",
+      };
+    }
+
+    if (
+      !targetUser.organization ||
+      targetUser.organization.status !== OrganizationStatus.ACTIVE
+    ) {
+      return {
+        success: false,
+        error: "Cannot log in to a suspended organization.",
+      };
+    }
+
+    await createAuditLog({
+      organizationId,
+      actorId: actor.id,
+      action: "IMPERSONATION_START",
+      entityType: "User",
+      entityId: targetUser.id,
+      metadata: {
+        superAdminId: actor.id,
+        superAdminEmail: actor.email,
+        targetUserId: targetUser.id,
+        targetEmail: targetUser.email,
+        targetRole: targetUser.role,
+      },
+    });
+
+    const token = createImpersonationToken({
+      type: "START_IMPERSONATION",
+      superAdminId: actor.id,
+      targetUserId: targetUser.id,
+      originOrganizationId: organizationId,
+    });
+
+    await signIn("impersonation", {
+      token,
+      redirect: false,
+    });
+
+    return {
+      success: true,
+      data: { redirectTo: "/" },
+    };
+  } catch (error) {
+    return handleActionError(error, "Failed to start impersonation session.");
   }
 }

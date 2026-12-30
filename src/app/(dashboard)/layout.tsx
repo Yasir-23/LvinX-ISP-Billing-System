@@ -1,9 +1,13 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Role } from "@prisma/client";
 import { SessionTimeoutGuard } from "@/components/auth/SessionTimeoutGuard";
 import { DashboardShell } from "@/components/layout/DashboardShell";
-import { requireAuth } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireAuth,
+} from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 
 async function DashboardAuthShell({
@@ -11,11 +15,13 @@ async function DashboardAuthShell({
 }: {
   children: React.ReactNode;
 }) {
+  await connection();
+
   let user;
   try {
     user = await requireAuth();
-  } catch {
-    redirect("/login");
+  } catch (error) {
+    redirect(getForceLogoutRedirectUrl(error));
   }
 
   let ispName = process.env.NEXT_PUBLIC_APP_NAME ?? "LvinX ISP Billing";
@@ -32,13 +38,18 @@ async function DashboardAuthShell({
       ispName = user.organizationName;
     }
   } else {
-    redirect("/login");
+    redirect(getForceLogoutRedirectUrl());
   }
 
   return (
     <DashboardShell
       ispName={ispName}
-      user={{ id: user.id, name: user.name, role: user.role }}
+      user={{
+        id: user.id,
+        name: user.name,
+        role: user.role,
+        impersonatedBy: user.impersonatedBy,
+      }}
     >
       <SessionTimeoutGuard userId={user.id} />
       {children}

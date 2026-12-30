@@ -1,7 +1,11 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { SuperAdminOverviewClient } from "@/components/super-admin/SuperAdminOverviewClient";
-import { requireSuperAdmin, UnauthorizedError } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireSuperAdmin,
+  UnauthorizedError,
+} from "@/lib/auth-helpers";
 import { getPlatformOverview } from "@/lib/super-admin";
 
 async function SuperAdminOverviewLoader() {
@@ -9,7 +13,7 @@ async function SuperAdminOverviewLoader() {
     await requireSuperAdmin();
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      redirect("/login");
+      redirect(getForceLogoutRedirectUrl(error));
     }
     redirect("/");
   }

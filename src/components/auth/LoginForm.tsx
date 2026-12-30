@@ -28,12 +28,29 @@ interface LoginFormProps {
   reason?: string;
 }
 
+function getReasonBannerMessage(reason?: string): string | null {
+  switch (reason) {
+    case "timeout":
+      return "Your session expired due to inactivity. Please sign in again.";
+    case "deactivated":
+      return "Your account has been deactivated. Please contact the platform administrator.";
+    case "org_suspended":
+      return "Your ISP organization has been suspended. Please contact the platform administrator.";
+    case "session_invalid":
+      return "Your account has been deactivated or your ISP organization is suspended. Please contact the platform administrator.";
+    default:
+      return null;
+  }
+}
+
 export function LoginForm({ ispName, reason }: LoginFormProps) {
   const [state, formAction, isPending] = useActionState<
     LoginActionState | undefined,
     FormData
   >(loginAction, undefined);
   const [showPassword, setShowPassword] = useState(false);
+
+  const reasonMessage = getReasonBannerMessage(reason);
 
   useEffect(() => {
     clearSessionTimeoutStorage();
@@ -55,15 +72,13 @@ export function LoginForm({ ispName, reason }: LoginFormProps) {
 
       <CardContent className="px-6 py-6">
         <form action={formAction} className="space-y-4">
-          {reason === "timeout" && !state?.error && (
+          {reasonMessage && !state?.error && (
             <div
               role="status"
               className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800"
             >
               <Clock className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                Your session expired due to inactivity. Please sign in again.
-              </span>
+              <span>{reasonMessage}</span>
             </div>
           )}
 

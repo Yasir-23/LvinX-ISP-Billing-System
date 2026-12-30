@@ -1,6 +1,13 @@
 import type { Role } from "@prisma/client";
 import type { DefaultSession } from "next-auth";
 
+export interface ImpersonatorInfo {
+  id: string;
+  name: string;
+  email: string | null;
+  originOrganizationId?: string | null;
+}
+
 declare module "next-auth" {
   interface Session {
     user: {
@@ -11,6 +18,7 @@ declare module "next-auth" {
       role: Role;
       organizationId: string | null;
       organizationName: string | null;
+      impersonatedBy?: ImpersonatorInfo | null;
     } & Omit<DefaultSession["user"], "id" | "name" | "email">;
   }
 
@@ -22,6 +30,7 @@ declare module "next-auth" {
     role: Role;
     organizationId: string | null;
     organizationName: string | null;
+    impersonatedBy?: ImpersonatorInfo | null;
   }
 }
 
@@ -32,5 +41,6 @@ declare module "@auth/core/jwt" {
     role?: Role;
     organizationId?: string | null;
     organizationName?: string | null;
+    impersonatedBy?: ImpersonatorInfo | null;
   }
 }

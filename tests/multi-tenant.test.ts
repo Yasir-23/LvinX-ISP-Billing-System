@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 import {
   BillStatus,
   OrganizationStatus,
@@ -8,13 +9,18 @@ import {
 } from "@prisma/client";
 import { format } from "date-fns";
 import { prisma } from "@/lib/prisma";
+import type { ImpersonatorInfo } from "@/types/next-auth";
 
 const mockAuth = vi.fn();
+const mockSignIn = vi.fn();
 
 vi.mock("@/auth", () => ({
   auth: () => mockAuth(),
+  signIn: (...args: unknown[]) => mockSignIn(...args),
 }));
 
+import { GET as forceLogoutGet } from "@/app/api/auth/force-logout/route";
+import { POST as stopImpersonationPost } from "@/app/api/super-admin/stop-impersonation/route";
 import { createArea, deleteArea, updateArea } from "@/actions/areas";
 import { createAdHocBill, generateBulkMonthlyBills, voidBill } from "@/actions/bills";
 import { createPackage, togglePackageStatus } from "@/actions/packages";
@@ -29,17 +35,23 @@ import {
   createOrganization,
   createOrganizationAdmin,
   resetOrganizationUserPassword,
+  startImpersonation,
   toggleOrganizationStatus,
 } from "@/actions/super-admin";
 import { getAuditLogs } from "@/lib/audit-logs";
 import {
   UnauthorizedError,
+  getForceLogoutRedirectUrl,
   requireAuth,
   requireTenantAuth,
   verifyCredentials,
 } from "@/lib/auth-helpers";
 import { getBills } from "@/lib/bills";
 import { getDashboardKpis } from "@/lib/dashboard";
+import {
+  createImpersonationToken,
+  verifyImpersonationToken,
+} from "@/lib/impersonation";
 import { getPaymentReceipt, getPayments } from "@/lib/payments";
 import {
   getCollectionReport,
@@ -65,6 +77,7 @@ function setSession(user: {
   role: Role;
   organizationId: string | null;
   organizationName: string | null;
+  impersonatedBy?: ImpersonatorInfo | null;
 }) {
   mockAuth.mockResolvedValue({
     user: {
@@ -75,11 +88,15 @@ function setSession(user: {
       role: user.role,
       organizationId: user.organizationId,
       organizationName: user.organizationName,
+      impersonatedBy: user.impersonatedBy ?? null,
     },
   });
 }
 
 beforeAll(async () => {
+  if (!process.env.AUTH_SECRET) {
+    process.env.AUTH_SECRET = "test-secret-minimum-32-characters-long";
+  }
   superAdminUser = await prisma.user.findFirstOrThrow({
     where: { role: Role.SUPER_ADMIN, isActive: true },
     select: { id: true, fullName: true, email: true, phone: true },
@@ -420,6 +437,11 @@ describe("Multi-Tenant Isolation & Super Admin Portal", () => {
     const overviewOrgB = overview.organizations.find((o) => o.id === orgBId);
     expect(overviewOrgB?.subscriberCount).toBe(1);
     expect(overviewOrgB?.totalCollected).toBe(3500);
+    // Org A has 0 collected revenue in PKR; Org B has 3500 in USD — revenueByCurrency tracks actual collected currencies accurately
+    const usdTotal = overview.kpis.revenueByCurrency.find(
+      (c) => c.currencySymbol === "USD"
+    );
+    expect(usdTotal?.amount).toBeGreaterThanOrEqual(3500);
 
     const detailB = await getOrganizationDetail(orgBId);
     expect(detailB?.summary.totalSubscribers).toBe(1);
@@ -502,5 +524,157 @@ describe("Multi-Tenant Isolation & Super Admin Portal", () => {
       "Password@123"
     );
     expect(restoredOrgBLogin?.organizationId).toBe(orgBId);
+
+    // 7. Impersonation flow & guards
+    mockSignIn.mockReset();
+
+    // Non-SUPER_ADMIN cannot start impersonation
+    setSession({
+      id: orgAAdmin.id,
+      name: orgAAdmin.fullName,
+      email: orgAAdmin.email,
+      phone: orgAAdmin.phone,
+      role: Role.ADMIN,
+      organizationId: orgAId,
+      organizationName: orgARes.data.name,
+    });
+    const nonSuperImpersonate = await startImpersonation(orgBId, orgBAdmin.id);
+    expect(nonSuperImpersonate.success).toBe(false);
+
+    // SUPER_ADMIN starts impersonating Org B Admin -> logs IMPERSONATION_START & calls signIn("impersonation")
+    setSession({
+      id: superAdminUser.id,
+      name: superAdminUser.fullName,
+      email: superAdminUser.email,
+      phone: superAdminUser.phone,
+      role: Role.SUPER_ADMIN,
+      organizationId: null,
+      organizationName: null,
+    });
+    const startRes = await startImpersonation(orgBId, orgBAdmin.id);
+    expect(startRes.success).toBe(true);
+    expect(mockSignIn).toHaveBeenCalledTimes(1);
+    expect(mockSignIn.mock.calls[0]?.[0]).toBe("impersonation");
+    const startOpts = mockSignIn.mock.calls[0]?.[1] as {
+      token: string;
+      redirect: boolean;
+    };
+    const verifiedStartPayload = verifyImpersonationToken(startOpts.token);
+    expect(verifiedStartPayload).toMatchObject({
+      type: "START_IMPERSONATION",
+      superAdminId: superAdminUser.id,
+      targetUserId: orgBAdmin.id,
+      originOrganizationId: orgBId,
+    });
+
+    const startAudit = await prisma.auditLog.findFirst({
+      where: {
+        organizationId: orgBId,
+        action: "IMPERSONATION_START",
+        entityId: orgBAdmin.id,
+      },
+    });
+    expect(startAudit).not.toBeNull();
+
+    // Tampered or expired tokens are rejected
+    expect(verifyImpersonationToken(`${startOpts.token}tampered`)).toBeNull();
+    const expiredToken = createImpersonationToken(
+      { type: "STOP_IMPERSONATION", superAdminId: superAdminUser.id },
+      -1000
+    );
+    expect(verifyImpersonationToken(expiredToken)).toBeNull();
+
+    // Stop impersonation rejects normal non-impersonated session with 403
+    setSession({
+      id: orgBAdmin.id,
+      name: orgBAdmin.fullName,
+      email: orgBAdmin.email,
+      phone: orgBAdmin.phone,
+      role: Role.ADMIN,
+      organizationId: orgBId,
+      organizationName: orgBRes.data.name,
+      impersonatedBy: null,
+    });
+    const rejectedStop = await stopImpersonationPost(
+      new NextRequest("http://localhost/api/super-admin/stop-impersonation", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+      })
+    );
+    expect(rejectedStop.status).toBe(403);
+
+    // Stop impersonation succeeds when impersonatedBy contains active SUPER_ADMIN
+    mockSignIn.mockReset();
+    setSession({
+      id: orgBAdmin.id,
+      name: orgBAdmin.fullName,
+      email: orgBAdmin.email,
+      phone: orgBAdmin.phone,
+      role: Role.ADMIN,
+      organizationId: orgBId,
+      organizationName: orgBRes.data.name,
+      impersonatedBy: {
+        id: superAdminUser.id,
+        name: superAdminUser.fullName,
+        email: superAdminUser.email,
+        originOrganizationId: orgBId,
+      },
+    });
+    const stopRes = await stopImpersonationPost(
+      new NextRequest("http://localhost/api/super-admin/stop-impersonation", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+      })
+    );
+    expect(stopRes.status).toBe(200);
+    const stopBody = (await stopRes.json()) as { redirectTo: string };
+    expect(stopBody.redirectTo).toBe(`/super-admin/organizations/${orgBId}`);
+    expect(mockSignIn).toHaveBeenCalledTimes(1);
+
+    const endAudit = await prisma.auditLog.findFirst({
+      where: {
+        organizationId: orgBId,
+        action: "IMPERSONATION_END",
+        entityId: orgBAdmin.id,
+      },
+    });
+    expect(endAudit).not.toBeNull();
+  });
+
+  it("clears Auth.js cookies and preserves allowlisted reason on force-logout", async () => {
+    expect(
+      getForceLogoutRedirectUrl(new UnauthorizedError("x", "DEACTIVATED"))
+    ).toBe("/api/auth/force-logout?reason=deactivated");
+    expect(
+      getForceLogoutRedirectUrl(new UnauthorizedError("x", "ORG_SUSPENDED"))
+    ).toBe("/api/auth/force-logout?reason=org_suspended");
+    expect(
+      getForceLogoutRedirectUrl(new UnauthorizedError("x", "UNAUTHENTICATED"))
+    ).toBe("/api/auth/force-logout?reason=session_invalid");
+
+    const req = new NextRequest(
+      "http://localhost/api/auth/force-logout?reason=org_suspended",
+      {
+        headers: {
+          cookie:
+            "authjs.session-token=stale-jwt; __Secure-authjs.session-token=stale-sec",
+        },
+      }
+    );
+    const res = await forceLogoutGet(req);
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("/login?reason=org_suspended");
+    expect(res.cookies.get("authjs.session-token")?.value).toBe("");
+    expect(res.cookies.get("authjs.session-token")?.maxAge).toBe(0);
+    expect(res.cookies.get("__Secure-authjs.session-token")?.value).toBe("");
+    expect(res.cookies.get("__Secure-authjs.session-token")?.maxAge).toBe(0);
+
+    // Invalid reason falls back to session_invalid
+    const badReasonRes = await forceLogoutGet(
+      new NextRequest("http://localhost/api/auth/force-logout?reason=evil")
+    );
+    expect(badReasonRes.headers.get("location")).toContain(
+      "/login?reason=session_invalid"
+    );
   });
 });

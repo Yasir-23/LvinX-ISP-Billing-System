@@ -10,6 +10,7 @@ import {
   isTenantRoute,
 } from "@/auth.config";
 import { prisma } from "@/lib/prisma";
+import type { ImpersonatorInfo } from "@/types/next-auth";
 
 export {
   ADMIN_ONLY_ROUTES,
@@ -28,6 +29,7 @@ export interface AuthenticatedUser {
   role: Role;
   organizationId: string | null;
   organizationName: string | null;
+  impersonatedBy: ImpersonatorInfo | null;
 }
 
 export interface TenantAuthContext {
@@ -35,13 +37,38 @@ export interface TenantAuthContext {
   organizationId: string;
 }
 
+export type UnauthorizedReasonCode =
+  | "UNAUTHENTICATED"
+  | "DEACTIVATED"
+  | "ORG_SUSPENDED";
+
 export class UnauthorizedError extends Error {
   readonly statusCode = 401;
+  readonly reasonCode: UnauthorizedReasonCode;
 
-  constructor(message = "Unauthorized: Authentication required.") {
+  constructor(
+    message = "Unauthorized: Authentication required.",
+    reasonCode: UnauthorizedReasonCode = "UNAUTHENTICATED"
+  ) {
     super(message);
     this.name = "UnauthorizedError";
+    this.reasonCode = reasonCode;
   }
+}
+
+/**
+ * Maps an auth failure into the force-logout URL so stale JWT cookies are cleared before /login.
+ */
+export function getForceLogoutRedirectUrl(error?: unknown): string {
+  if (error instanceof UnauthorizedError) {
+    if (error.reasonCode === "DEACTIVATED") {
+      return "/api/auth/force-logout?reason=deactivated";
+    }
+    if (error.reasonCode === "ORG_SUSPENDED") {
+      return "/api/auth/force-logout?reason=org_suspended";
+    }
+  }
+  return "/api/auth/force-logout?reason=session_invalid";
 }
 
 export class ForbiddenError extends Error {
@@ -119,17 +146,21 @@ export async function verifyCredentials(
       user.role === Role.SUPER_ADMIN
         ? null
         : (user.organization?.name ?? null),
+    impersonatedBy: null,
   };
 }
 
 /**
  * Ensures an active authenticated staff session exists, user remains active in DB,
- * and non-SUPER_ADMIN users belong to an ACTIVE organization.
+ * non-SUPER_ADMIN users belong to an ACTIVE organization, and any impersonator remains an active SUPER_ADMIN.
  */
 export async function requireAuth(): Promise<AuthenticatedUser> {
   const session = await auth();
   if (!session?.user?.id) {
-    throw new UnauthorizedError();
+    throw new UnauthorizedError(
+      "Unauthorized: Authentication required.",
+      "UNAUTHENTICATED"
+    );
   }
 
   const dbUser = await prisma.user.findUnique({
@@ -154,7 +185,8 @@ export async function requireAuth(): Promise<AuthenticatedUser> {
 
   if (!dbUser || !dbUser.isActive) {
     throw new UnauthorizedError(
-      "Unauthorized: Staff account is inactive or no longer exists."
+      "Unauthorized: Staff account is inactive or no longer exists.",
+      "DEACTIVATED"
     );
   }
 
@@ -164,8 +196,43 @@ export async function requireAuth(): Promise<AuthenticatedUser> {
       dbUser.organization?.status !== OrganizationStatus.ACTIVE)
   ) {
     throw new UnauthorizedError(
-      "Unauthorized: Organization is inactive or suspended."
+      "Unauthorized: Organization is inactive or suspended.",
+      "ORG_SUSPENDED"
     );
+  }
+
+  let impersonatedBy: ImpersonatorInfo | null =
+    session.user.impersonatedBy ?? null;
+
+  if (impersonatedBy) {
+    const superAdmin = await prisma.user.findUnique({
+      where: { id: impersonatedBy.id },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+        isActive: true,
+      },
+    });
+
+    if (
+      !superAdmin ||
+      !superAdmin.isActive ||
+      superAdmin.role !== Role.SUPER_ADMIN
+    ) {
+      throw new UnauthorizedError(
+        "Unauthorized: Super Admin impersonation session is no longer valid.",
+        "DEACTIVATED"
+      );
+    }
+
+    impersonatedBy = {
+      id: superAdmin.id,
+      name: superAdmin.fullName,
+      email: superAdmin.email,
+      originOrganizationId: impersonatedBy.originOrganizationId ?? null,
+    };
   }
 
   return {
@@ -182,6 +249,7 @@ export async function requireAuth(): Promise<AuthenticatedUser> {
       dbUser.role === Role.SUPER_ADMIN
         ? null
         : (dbUser.organization?.name ?? null),
+    impersonatedBy,
   };
 }
 

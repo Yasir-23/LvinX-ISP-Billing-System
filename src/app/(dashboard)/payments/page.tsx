@@ -2,7 +2,11 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import type { PaymentMethod } from "@prisma/client";
 import { PaymentsManager } from "@/components/payments/PaymentsManager";
-import { requireTenantAuth, UnauthorizedError } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireTenantAuth,
+  UnauthorizedError,
+} from "@/lib/auth-helpers";
 import { getPayments } from "@/lib/payments";
 import { normalizePageSize } from "@/lib/subscribers";
 
@@ -34,7 +38,7 @@ async function PaymentsLoader({ searchParams }: PaymentsPageProps) {
     organizationId = ctx.organizationId;
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      redirect("/login");
+      redirect(getForceLogoutRedirectUrl(error));
     }
     redirect("/super-admin");
   }

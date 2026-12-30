@@ -1,7 +1,11 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { SubscriberProfileView } from "@/components/subscribers/SubscriberProfileView";
-import { requireTenantAuth, UnauthorizedError } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireTenantAuth,
+  UnauthorizedError,
+} from "@/lib/auth-helpers";
 import {
   getSubscriberFormOptions,
   getSubscriberProfile,
@@ -20,7 +24,7 @@ async function SubscriberProfileLoader({
     organizationId = ctx.organizationId;
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      redirect("/login");
+      redirect(getForceLogoutRedirectUrl(error));
     }
     redirect("/super-admin");
   }

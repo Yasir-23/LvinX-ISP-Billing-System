@@ -18,12 +18,18 @@ export interface OrganizationListItem {
   createdAt: string;
 }
 
+export interface CurrencyRevenueTotal {
+  currencySymbol: string;
+  amount: number;
+}
+
 export interface PlatformOverviewData {
   kpis: {
     totalOrganizations: number;
     activeOrganizations: number;
     totalSubscribers: number;
     totalRevenueCollected: number;
+    revenueByCurrency: CurrencyRevenueTotal[];
   };
   organizations: OrganizationListItem[];
 }

@@ -1,7 +1,11 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { SettingsForm } from "@/components/settings/SettingsForm";
-import { requireTenantAdmin, UnauthorizedError } from "@/lib/auth-helpers";
+import {
+  getForceLogoutRedirectUrl,
+  requireTenantAdmin,
+  UnauthorizedError,
+} from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import type { CompanySettingData } from "@/types";
 
@@ -12,7 +16,7 @@ async function SettingsLoader() {
     organizationId = ctx.organizationId;
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      redirect("/login");
+      redirect(getForceLogoutRedirectUrl(error));
     }
     redirect("/");
   }

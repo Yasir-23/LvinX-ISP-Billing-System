@@ -1,5 +1,6 @@
 import type { Role } from "@prisma/client";
 import type { NextAuthConfig } from "next-auth";
+import type { ImpersonatorInfo } from "@/types/next-auth";
 
 /**
  * Admin-only route prefixes blocked for CASHIER users in proxy navigation.
@@ -78,6 +79,7 @@ export const authConfig = {
         token.role = user.role;
         token.organizationId = user.organizationId ?? null;
         token.organizationName = user.organizationName ?? null;
+        token.impersonatedBy = user.impersonatedBy ?? null;
       }
       return token;
     },
@@ -92,6 +94,8 @@ export const authConfig = {
           (token.organizationId as string | null) ?? null;
         session.user.organizationName =
           (token.organizationName as string | null) ?? null;
+        session.user.impersonatedBy =
+          (token.impersonatedBy as ImpersonatorInfo | null | undefined) ?? null;
       }
       return session;
     },
